@@ -1,0 +1,17 @@
+# Mako: notificaciones dirigidas por D-Bus, sin animaciones
+font=JetBrainsMono Nerd Font 11
+background-color=#1e1e2ef2
+text-color=#cdd6f4ff
+border-size=1
+border-color=#cba6f766
+border-radius=14
+padding=12
+margin=12
+default-timeout=5000
+max-history=5
+layer=top
+anchor=top-right
+
+[urgency=critical]
+border-color=#f38ba8ff
+default-timeout=0

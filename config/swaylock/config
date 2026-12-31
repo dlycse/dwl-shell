@@ -1,0 +1,23 @@
+# Swaylock: bloqueo estático, paleta dwl-shell
+font=JetBrainsMono Nerd Font 12
+color=1e1e2eff
+inside-color=1e1e2ecc
+ring-color=cba6f7cc
+line-color=cba6f7ff
+key-hl-color=cba6f7ff
+bs-hl-color=f38ba8ff
+separator-color=1e1e2eff
+text-color=cdd6f4ff
+text-clear-color=a6adc8ff
+text-caps-lock-color=f9e2afff
+text-ver-color=cdd6f4ff
+text-wrong-color=f38ba8ff
+inside-ver-color=313244cc
+inside-wrong-color=313244cc
+ring-ver-color=cba6f7ff
+ring-wrong-color=f38ba8ff
+line-ver-color=cba6f7ff
+line-wrong-color=f38ba8ff
+indicator-radius=90
+indicator-thickness=12
+ignore-empty-password

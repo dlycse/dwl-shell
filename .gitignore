@@ -1,0 +1,8 @@
+# Copias de seguridad locales generadas por install.sh
+.config/dwl-shell-backup-*/
+
+# Artefactos y editor
+*.bak
+*~
+.*.swp
+.DS_Store
