@@ -1,0 +1,98 @@
+/* Paleta oscura pastel: base #1e1e2e, texto #cdd6f4, acento #cba6f7.
+   Sin desenfoque, sin transiciones, sin sombras: coste mínimo de GPU. */
+
+* {
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 13px;
+}
+
+#waybar {
+  background: transparent;
+  color: #cdd6f4;
+}
+
+/* Las tres islas flotantes */
+#modules-left,
+#modules-center,
+#modules-right {
+  background: #1e1e2ef2;
+  border: 1px solid #cba6f738;
+  border-radius: 14px;
+  padding: 0 14px;
+  margin: 0 6px;
+}
+
+#modules-left {
+  padding: 0 10px;
+}
+
+#clock {
+  font-weight: 600;
+  padding: 0 6px;
+}
+
+#pulseaudio,
+#network,
+#battery {
+  padding: 0 7px;
+  margin: 0 2px;
+}
+
+#tags button {
+  background: transparent;
+  color: #a6adc8;
+  border-radius: 7px;
+  padding: 2px 8px;
+  margin: 0 1px;
+  transition: none;
+}
+
+#tags button.occupied {
+  color: #cdd6f4;
+}
+
+#tags button.focused {
+  background: #cba6f7;
+  color: #1e1e2e;
+  font-weight: 700;
+}
+
+#tags button.urgent {
+  background: #f38ba8;
+  color: #1e1e2e;
+}
+
+#clock:hover,
+#pulseaudio:hover,
+#network:hover,
+#battery:hover,
+#tags button:hover {
+  color: #cba6f7;
+}
+
+#pulseaudio.muted,
+#battery.critical {
+  color: #f38ba8;
+}
+
+tooltip {
+  background: #1e1e2ef7;
+  border: 1px solid #cba6f755;
+  border-radius: 10px;
+  color: #cdd6f4;
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 12px;
+  padding: 8px;
+}
+
+tooltip * {
+  background: transparent;
+}
+
+tooltip .calendar-months { color: #cba6f7; }
+tooltip .calendar-weekdays { color: #a6adc8; }
+tooltip .calendar-days { color: #cdd6f4; }
+tooltip .calendar-today { color: #cba6f7; }

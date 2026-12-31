@@ -1,0 +1,70 @@
+// dwl-shell: tres islas flotantes, iconos Nerd Font y módulos por eventos
+{
+  "layer": "top",
+  "position": "top",
+  "height": 42,
+  "margin": "10 14 0 14",
+  "on-sigusr1": "toggle",
+
+  "modules-left": ["dwl/tags"],
+  "modules-center": ["clock"],
+  "modules-right": ["pulseaudio", "network", "battery"],
+
+  "dwl/tags": {
+    "num-tags": 9,
+    "tag-labels": ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+    "disable-click": false
+  },
+
+  "clock": {
+    "format": "󰅐 {:%H:%M}",
+    "interval": 60,
+    "on-click": "GTK_THEME=Adwaita:dark gsimplecal",
+    "tooltip": true,
+    "tooltip-format": "<tt><small>{calendar}</small></tt>",
+    "calendar": {
+      "mode": "month",
+      "format": {
+        "months": "<span color='#cba6f7'><b>{}</b></span>",
+        "weekdays": "<span color='#a6adc8'>{}</span>",
+        "days": "<span color='#cdd6f4'>{}</span>",
+        "today": "<span color='#cba6f7'><b><u>{}</u></b></span>"
+      }
+    },
+    "actions": {
+      "on-click-right": "mode",
+      "on-scroll-up": "shift_up",
+      "on-scroll-down": "shift_down"
+    }
+  },
+
+  "pulseaudio": {
+    "format": "{icon} {volume}%",
+    "format-muted": "󰝟 mute",
+    "format-icons": ["󰕿", "󰖀", "󰕾"],
+    "scroll-step": 5,
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "tooltip-format": "{desc}: {volume}%"
+  },
+
+  "network": {
+    "interval": 60,
+    "format-wifi": "󰖩",
+    "format-ethernet": "󰈀",
+    "format-linked": "󰈀",
+    "format-disconnected": "󰖪",
+    "tooltip-format-wifi": "{essid} ({signalStrength}%) · clic para cambiar",
+    "tooltip-format-ethernet": "{ifname} ({ipaddr}) · clic para cambiar",
+    "tooltip-format-disconnected": "Sin conexión · clic para conectar",
+    "on-click": "~/.config/dwl-shell/network-menu.sh",
+    "on-click-right": "nmcli device wifi rescan"
+  },
+
+  "battery": {
+    "format": "{icon} {capacity}%",
+    "format-charging": "󰂄 {capacity}%",
+    "format-full": "󰂅",
+    "format-icons": ["󰁻", "󰁽", "󰁿", "󰂁", "󰂂"],
+    "interval": 60
+  }
+}
