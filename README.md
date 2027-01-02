@@ -2,8 +2,6 @@
 
 **Versión: 0.12**
 
-*Esquema incremental: 0.1 → 0.11 → 0.12 → 0.13 → …; cada cambio suma 0.01.*
-
 > **Fase alfa:** puede contener errores. Haz una copia de seguridad y no la uses
 > como única configuración de un equipo real hasta validarla en ese equipo.
 
