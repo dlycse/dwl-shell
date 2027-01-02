@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Menú único del botón superior derecho de Mangobar. Todo se resuelve con
-# Fuzzel; no se necesita wlogout ni Waybar.
+# Menú del botón superior derecho de Mangobar. Los menús usan Fuzzel y el
+# calendario del reloj usa Kitty; no se necesita wlogout ni Waybar.
 set -u
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -8,6 +8,7 @@ CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.config}
 MANGO_DIR=${LYCS_SHELL_MANGO_CONFIG:-$CONFIG_HOME/mango}
 KITTY_CONFIG=${LYCS_SHELL_KITTY_CONFIG:-$CONFIG_HOME/kitty/kitty.conf}
 FUZZEL_CONFIG=${LYCS_SHELL_FUZZEL_CONFIG:-$CONFIG_HOME/fuzzel/fuzzel.ini}
+mode=${1:-}
 
 notify() {
     if command -v notify-send >/dev/null 2>&1; then
@@ -15,7 +16,8 @@ notify() {
     fi
 }
 
-if ! command -v fuzzel >/dev/null 2>&1; then
+if [[ $mode != calendar && $mode != calendar-terminal ]] \
+    && ! command -v fuzzel >/dev/null 2>&1; then
     notify "Fuzzel no está instalado; no se puede abrir el menú"
     exit 0
 fi
@@ -29,6 +31,103 @@ pick() {
         --mesg="$message" \
         --cache=/dev/null \
         --lines=12
+}
+
+# El reloj de Mangobar abre este modo sin necesidad de añadir otro script al
+# instalador. El calendario usa Python estándar si está disponible y cal como
+# alternativa, sin añadir dependencias al instalador.
+calendar_render() {
+    local year=$1 month=$2
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$year" "$month" <<'PY'
+import calendar
+import sys
+
+year, month = int(sys.argv[1]), int(sys.argv[2])
+months = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
+weekdays = ("lu", "ma", "mi", "ju", "vi", "sá", "do")
+print(f"{months[month - 1]} {year}".center(20))
+print(" ".join(weekdays))
+for week in calendar.Calendar(calendar.MONDAY).monthdayscalendar(year, month):
+    print(" ".join(f"{day:2d}" if day else "  " for day in week))
+PY
+    elif command -v cal >/dev/null 2>&1; then
+        cal "$month" "$year"
+    else
+        printf 'No hay python3 ni cal para dibujar el calendario.\n'
+        return 1
+    fi
+}
+
+calendar_terminal() {
+    local year month key
+    year=$(date +%Y)
+    month=$(date +%m)
+    month=$((10#$month))
+
+    while true; do
+        printf '\033[H\033[2J'
+        printf 'Calendario lycs-shell\n\n'
+        if ! calendar_render "$year" "$month"; then
+            printf 'Pulsa una tecla para cerrar.\n'
+            IFS= read -rsn1 key || true
+            return 1
+        fi
+        printf '\n←/→ o h/l: mes · ↑/↓ o k/j: año · t: hoy · q: salir\n'
+
+        IFS= read -rsn1 key || return 0
+        if [[ $key == $'\e' ]]; then
+            # Las flechas llegan como ESC + los dos caracteres siguientes.
+            IFS= read -rsn2 key || return 0
+            case "$key" in
+                '[D') key=h ;;
+                '[C') key=l ;;
+                '[A') key=k ;;
+                '[B') key=j ;;
+                *) continue ;;
+            esac
+        fi
+        case "$key" in
+            q|Q) return 0 ;;
+            h|H) month=$((month - 1)) ;;
+            l|L) month=$((month + 1)) ;;
+            k|K) year=$((year - 1)) ;;
+            j|J) year=$((year + 1)) ;;
+            t|T)
+                year=$(date +%Y)
+                month=$(date +%m)
+                month=$((10#$month))
+                ;;
+            *) continue ;;
+        esac
+
+        while (( month < 1 )); do
+            month=$((month + 12))
+            year=$((year - 1))
+        done
+        while (( month > 12 )); do
+            month=$((month - 12))
+            year=$((year + 1))
+        done
+        (( year < 1 )) && year=1
+        (( year > 9999 )) && year=9999
+    done
+}
+
+calendar_menu() {
+    if ! command -v kitty >/dev/null 2>&1; then
+        notify "Kitty no está instalado; no se puede abrir el calendario"
+        return 0
+    fi
+    if ! command -v python3 >/dev/null 2>&1 && ! command -v cal >/dev/null 2>&1; then
+        notify "No hay python3 ni cal para mostrar el calendario"
+        return 0
+    fi
+    kitty --title "lycs-shell · Calendario" \
+        bash "$SCRIPT_DIR/session-menu.sh" calendar-terminal >/dev/null 2>&1 &
 }
 
 launch_editor() {
@@ -77,15 +176,17 @@ mmsg_dispatch_ok() {
 }
 
 logout() {
-    if [[ -n ${XDG_SESSION_ID:-} ]] && command -v loginctl >/dev/null 2>&1; then
-        if loginctl terminate-session "$XDG_SESSION_ID" >/dev/null 2>&1; then
+    # Salir primero por IPC permite a Mango cerrar sus clientes layer-shell y
+    # sus targets de sesión. kill-session se reserva para cuando el IPC no está
+    # disponible; terminate-session puede terminar el helper de SDDM y dejar una
+    # pantalla negra en lugar de mostrar el greeter.
+    if [[ -n ${MANGO_INSTANCE_SIGNATURE:-} ]] && command -v mmsg >/dev/null 2>&1; then
+        if mmsg_dispatch_ok dispatch quit; then
             return 0
         fi
     fi
-    # Si no hay XDG_SESSION_ID, salir del compositor también devuelve el
-    # control al gestor de sesiones sin matar otras sesiones del usuario.
-    if [[ -n ${MANGO_INSTANCE_SIGNATURE:-} ]] && command -v mmsg >/dev/null 2>&1; then
-        if mmsg_dispatch_ok dispatch quit; then
+    if [[ -n ${XDG_SESSION_ID:-} ]] && command -v loginctl >/dev/null 2>&1; then
+        if loginctl kill-session "$XDG_SESSION_ID" >/dev/null 2>&1; then
             return 0
         fi
     fi
@@ -126,7 +227,7 @@ lock_screen() {
 
 shortcuts_menu() {
     local choice message
-    message=$'Atajos principales de lycs-shell\n\nSuper+Espacio: Fuzzel\nSuper+Enter: Kitty\nSuper+r: recargar Mango\nSuper+q: cerrar ventana\nSuper+m: salir de Mango\nSuper+Shift+l: bloquear\n\nEdita bind.conf para personalizarlos.'
+    message=$'Atajos principales de lycs-shell\n\nSuper+D: Fuzzel · Super+t / Super+Enter: Kitty\nSuper+Espacio: Fuzzel (alternativa)\nSuper+r: recargar Mango · Super+q: cerrar ventana\nSuper+m: salir de Mango · Super+Shift+l: bloquear\n\nEdita bind.conf para personalizarlos.'
     choice=$(pick "Atajos › " "$message" \
         "Editar atajos de teclado" \
         "Volver") || return 0
@@ -224,4 +325,14 @@ main_menu() {
     esac
 }
 
-main_menu
+case "$mode" in
+    calendar)
+        calendar_menu
+        ;;
+    calendar-terminal)
+        calendar_terminal
+        ;;
+    *)
+        main_menu
+        ;;
+esac

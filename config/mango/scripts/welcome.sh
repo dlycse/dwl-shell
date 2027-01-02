@@ -29,7 +29,7 @@ MangoWM + Mangobar · terminal Kitty con Fish · lanzador Fuzzel.
 
 Icono de red: elige una red y escribe su contraseña.
 Botón de energía (arriba a la derecha): sesión, energía, configuración y atajos.
-Super+Espacio: Fuzzel · Super+Enter: Kitty · Super+r: recargar Mango.
+Super+D: Fuzzel · Super+t o Super+Enter: Kitty · Super+r: recargar Mango.
 
 Puedes desactivar esta bienvenida al entrar. Para abrirla de nuevo, busca
 "lycs-shell · Bienvenida" en Fuzzel o usa el menú de sesión.

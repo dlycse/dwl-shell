@@ -31,9 +31,11 @@ usage() {
     cat <<'EOF'
 Uso: ./install.sh [opciones]
 
-Instala MangoWM, Mangobar y lycs-shell en Arch Linux. Por defecto se
-conservan las configuraciones existentes de ~/.config. --force-config las
-reemplaza después de crear un respaldo con MANIFEST.txt.
+Instala MangoWM, Mangobar y lycs-shell en Arch Linux. Detecta la distribución
+XKB del sistema y genera ~/.config/mango/keyboard.conf; KEYMAP de la consola
+no se usa como sustituto de XKBLAYOUT. Por defecto se conservan las
+configuraciones existentes de ~/.config. --force-config las reemplaza después
+de crear un respaldo con MANIFEST.txt.
 
   --dry-run                 muestra acciones sin modificar nada
   --config-only             sólo instala archivos en ~/.config; sin paquetes ni sistema
@@ -178,7 +180,8 @@ for file in \
     config/fish/config.fish config/fish/functions/fish_prompt.fish \
     config/fish/functions/fish_right_prompt.fish config/fish/functions/fish_greeting.fish \
     config/wob/wob.ini config/swayidle/config config/mango/wallpaper.png \
-    scripts/install-sddm-theme.sh scripts/validate-jsonc.py; do
+    scripts/install-sddm-theme.sh scripts/validate-jsonc.py \
+    scripts/detect-keyboard-layout.sh; do
     [[ -f "$REPO_DIR/$file" ]] || die "falta el archivo del repositorio: $REPO_DIR/$file"
 done
 if [[ "$SDDM_THEME" == 1 ]]; then
@@ -210,7 +213,12 @@ validate_source_files() {
     done
     bash -n "$REPO_DIR/scripts/install-sddm-theme.sh" \
         || die "sintaxis Bash incorrecta: scripts/install-sddm-theme.sh"
+    bash -n "$REPO_DIR/scripts/detect-keyboard-layout.sh" \
+        || die "sintaxis Bash incorrecta: scripts/detect-keyboard-layout.sh"
     validate_jsonc_file "$REPO_DIR/config/mangobar/config.jsonc"
+    grep -Eq '^source=~/.config/mango/keyboard.conf$' \
+        "$REPO_DIR/config/mango/config.conf" \
+        || die "config/mango/config.conf no enlaza keyboard.conf"
     grep -Eq '^Name=lycs-shell · Bienvenida$' \
         "$REPO_DIR/config/fuzzel/lycs-shell-welcome.desktop" \
         || die "la entrada de bienvenida no tiene el nombre lycs-shell"
@@ -431,6 +439,71 @@ install_user_configs() {
         home/.local/share/applications/lycs-shell-welcome.desktop
 }
 
+install_keyboard_config() {
+    local dst="$HOME/.config/mango/keyboard.conf"
+    local tmp
+
+    if [[ "$DRY_RUN" == 1 ]]; then
+        bash "$SCRIPT_DIR/scripts/detect-keyboard-layout.sh" --dry-run
+        printf '  [simulación] instalaría la distribución detectada en %s\n' "$dst"
+        return 0
+    fi
+
+    # Es un archivo generado: se actualiza en cada instalación y cualquier
+    # versión anterior se respalda antes de reemplazarla.
+    if [[ -z "$BUILD_DIR" ]]; then
+        BUILD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/mango-shell-keyboard.XXXXXX") \
+            || die "no se pudo crear el directorio temporal para keyboard.conf"
+    fi
+    tmp="$BUILD_DIR/keyboard.conf"
+    bash "$SCRIPT_DIR/scripts/detect-keyboard-layout.sh" --output "$tmp" \
+        || die "no se pudo detectar la distribución XKB"
+
+    if [[ -e "$dst" || -L "$dst" ]]; then
+        if [[ -f "$dst" ]] && cmp -s -- "$tmp" "$dst"; then
+            info "Sin cambios de contenido: $dst"
+            return 0
+        fi
+        if [[ -d "$dst" && ! -L "$dst" ]]; then
+            die "el destino es un directorio: $dst"
+        fi
+        backup_path "$dst" "home/.config/mango/keyboard.conf"
+    fi
+    run mkdir -p "$(dirname "$dst")"
+    run install -m644 "$tmp" "$dst"
+    info "Configuración XKB instalada: $dst"
+}
+
+ensure_mango_keyboard_source() {
+    local config="$HOME/.config/mango/config.conf"
+
+    if [[ ! -f "$config" ]]; then
+        if [[ "$DRY_RUN" == 1 ]]; then
+            printf '  [simulación] comprobaría source=~/.config/mango/keyboard.conf en %s\n' "$config"
+            return 0
+        fi
+        die "falta la configuración instalada: $config"
+    fi
+    if grep -Eq '^[[:space:]]*source[[:space:]]*=[[:space:]]*~/.config/mango/keyboard\.conf[[:space:]]*$' "$config"; then
+        return 0
+    fi
+
+    if [[ "$DRY_RUN" == 1 ]]; then
+        printf '  [simulación] añadiría source=~/.config/mango/keyboard.conf a %s\n' "$config"
+        return 0
+    fi
+    if [[ -L "$config" ]]; then
+        die "no se puede añadir la fuente de teclado a un symlink: $config"
+    fi
+
+    # Las configuraciones conservadas también deben usar el archivo generado;
+    # el respaldo permite revertir esta única adición.
+    backup_path "$config" "home/.config/mango/config.conf"
+    printf '\n# Distribución XKB detectada al instalar lycs-shell.\nsource=~/.config/mango/keyboard.conf\n' \
+        >> "$config" || die "no se pudo actualizar $config"
+    info "Añadida la fuente keyboard.conf a: $config"
+}
+
 install_session() {
     (( CONFIG_ONLY == 0 )) || return 0
     local src="$REPO_DIR/config/mango/mango.desktop"
@@ -531,10 +604,14 @@ validate_configs() {
     fi
 
     local config="$HOME/.config/mango/config.conf"
+    local keyboard="$HOME/.config/mango/keyboard.conf"
     local jsonc="$HOME/.config/mangobar/config.jsonc"
     local script file
     [[ -f "$config" ]] || die "falta la configuración instalada: $config"
+    [[ -f "$keyboard" ]] || die "falta la configuración XKB generada: $keyboard"
     [[ -f "$jsonc" ]] || die "falta la configuración instalada: $jsonc"
+    grep -Eq '^xkb_rules_layout=[a-zA-Z0-9_,+.-]+$' "$keyboard" \
+        || die "distribución XKB inválida en $keyboard"
 
     # Este parseo reconoce comentarios y comas finales sin borrar texto dentro
     # de cadenas (por ejemplo, URLs o // dentro de un SSID).
@@ -585,6 +662,8 @@ install_aur_packages
 build_mangobar
 verify_commands
 install_user_configs
+install_keyboard_config
+ensure_mango_keyboard_source
 # No registrar sesión, instalar SDDM ni habilitar servicios antes de esta
 # comprobación: un error deja los respaldos disponible sin cambiar el arranque.
 validate_configs
