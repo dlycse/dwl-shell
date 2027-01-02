@@ -425,6 +425,20 @@ install_sddm_theme() {
         bash "$REPO_DIR/scripts/install-sddm-theme.sh"
 }
 
+enable_unit() {
+    local unit=$1 state
+    # systemctl enable rechaza alias y unidades linked. Ya están disponibles
+    # mediante systemd, así que no necesitan otra operación de habilitación.
+    state=$(systemctl is-enabled "$unit" 2>/dev/null || true)
+    case "$state" in
+        alias|linked|linked-runtime)
+            info "Unidad $unit está $state; se omite systemctl enable"
+            return 0
+            ;;
+    esac
+    as_root systemctl enable "$unit"
+}
+
 enable_system_services() {
     (( CONFIG_ONLY == 0 )) || return 0
     if [[ "$DRY_RUN" == 1 ]]; then
@@ -438,7 +452,7 @@ enable_system_services() {
     local unit
     for unit in dbus.service seatd.service; do
         if systemctl cat "$unit" >/dev/null 2>&1; then
-            as_root systemctl enable "$unit"
+            enable_unit "$unit"
         else
             info "Unidad no disponible; se omite: $unit"
         fi
