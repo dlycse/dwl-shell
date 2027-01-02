@@ -29,13 +29,29 @@ fcft, en lugar de pasar el alias ambiguo `normal`.
 alternativo. El módulo `custom/session` imprime el icono `⏻` una sola
 vez y su clic abre `session-menu.sh`. El módulo `custom/bluetooth` ejecuta
 `bluetooth-menu.sh --status` cada cinco segundos y muestra ` ON`, ` OFF` o
-` ?` (sin controlador disponible); su clic abre un menú para encender o
-apagar el adaptador y abrir `bluetoothctl` en Kitty para gestionar dispositivos.
-Ambas acciones usan `bash "$HOME/…"` para no depender del permiso de ejecución
-del archivo ni de un `PATH` personalizado. Las claves `exec`, `format`,
-`interval` y `on-click` se contrastaron con el parser de módulos personalizados
-de Mangobar 0.2.3. `{bluetooth}` y `icon-bluetooth` del módulo `pulseaudio` son
-sólo indicadores de salida de audio y no sustituyen este control.
+` ?` (sin controlador disponible); su clic abre un selector Fuzzel que escanea
+y lista los dispositivos con estados de conexión y emparejamiento. El clic en un
+dispositivo lo conecta, lo desconecta si ya está activo o intenta emparejarlo y
+conectarlo si es nuevo. El menú también permite buscar de nuevo, encender o
+apagar el adaptador y abrir `bluetoothctl` en Kitty para los emparejamientos que
+requieran PIN o confirmación. Ambas acciones usan `bash "$HOME/…"` para no
+depender del permiso de ejecución del archivo ni de un `PATH` personalizado. Las
+claves `exec`, `format`, `interval` y `on-click` se contrastaron con el parser de
+módulos personalizados de Mangobar 0.2.3. `{bluetooth}` y `icon-bluetooth` del
+módulo `pulseaudio` son sólo indicadores de salida de audio y no sustituyen este
+control.
+
+El módulo `clock#time` tiene `on-click` delegado a
+`session-menu.sh calendar`. Abre un calendario interactivo en Kitty, en español:
+←/→ o h/l cambian el mes, ↑/↓ o k/j cambian el año, `t` vuelve al mes actual y
+`q` cierra la ventana. No requiere un script ni una dependencia nueva; el modo se
+resuelve con el `session-menu.sh` que ya instala la configuración.
+
+El módulo `backlight` delega `on-scroll-up` y `on-scroll-down` en
+`osd.sh brightness up|down`. Así tanto el scroll como las teclas comparten el
+mínimo del **5%**, en lugar de permitir que el ajuste interno de Mangobar 0.2.3
+llegue a 0. El valor se envía después a wob con el porcentaje real obtenido de
+`brightnessctl`.
 
 ## Perfiles opcionales
 

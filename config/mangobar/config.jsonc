@@ -68,14 +68,19 @@
     },
     "backlight": {
         "format": "BR {percent}%",
-        "scroll-step": 5
+        "scroll-step": 5,
+        // Mangobar 0.2.3 permite llegar a 0 en su scroll interno. Delegar en
+        // osd.sh aplica el mismo mínimo del 5% que las teclas de brillo.
+        "on-scroll-up": "bash \"$HOME/.config/mango/scripts/osd.sh\" brightness up",
+        "on-scroll-down": "bash \"$HOME/.config/mango/scripts/osd.sh\" brightness down"
     },
     "battery": {
         "format": "BAT {percent}% {status}",
         "hide-on-ac": true
     },
     "clock#time": {
-        "format": "{:L%H:%M}"
+        "format": "{:L%H:%M}",
+        "on-click": "bash \"$HOME/.config/mango/scripts/session-menu.sh\" calendar"
     },
     "tray": {
         "icon-size": 18,

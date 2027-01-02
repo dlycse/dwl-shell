@@ -110,19 +110,28 @@ volume() {
 
 brightness() {
     local action=${1:-up}
-    local value
+    local value target
+    # Mantener un mínimo visible evita que una pantalla quede negra. El scroll
+    # de Mangobar también delega aquí para no escribir directamente en sysfs.
+    local min=5 step=5 max=100
+    value=$(brightnessctl --percentage get 2>/dev/null) || return 1
+    [[ "$value" =~ ^[0-9]+$ ]] || return 1
+    (( value > max )) && value=$max
     case "$action" in
         up)
-            brightnessctl -q set 5%+ || return 1
+            target=$((value + step))
             ;;
         down)
-            brightnessctl -q set 5%- || return 1
+            target=$((value - step))
             ;;
         *)
             printf 'Uso: %s brightness [up|down]\n' "$0" >&2
             return 2
             ;;
     esac
+    (( target < min )) && target=$min
+    (( target > max )) && target=$max
+    brightnessctl -q set "${target}%" || return 1
     value=$(brightnessctl --percentage get 2>/dev/null) || return 1
     [[ "$value" =~ ^[0-9]+$ ]] || return 1
     send "$value"

@@ -53,18 +53,6 @@ Rectangle {
         opacity: 0.18
     }
 
-    Text {
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.margins: 54
-        text: "MANGO / OBSIDIAN"
-        color: "#8b7cf6"
-        font.family: "JetBrainsMono Nerd Font"
-        font.pixelSize: 14
-        font.bold: true
-        font.letterSpacing: 2
-    }
-
     Column {
         anchors.left: parent.left
         anchors.leftMargin: Math.max(32, parent.width * 0.056)
@@ -101,15 +89,6 @@ Rectangle {
         Item {
             width: 1
             height: 12
-        }
-        Text {
-            width: parent.width
-            text: "Un escritorio rápido y moderno"
-            color: "#d8dce8"
-            font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: Math.min(24, Math.max(16, parent.width * 0.042))
-            lineHeight: 1.25
-            wrapMode: Text.WordWrap
         }
     }
 
@@ -151,7 +130,7 @@ Rectangle {
 
                 Text {
                     width: parent.width
-                    text: "Lycs shell"
+                    text: "bienvenido a"
                     color: "#8b7cf6"
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 13
@@ -160,7 +139,7 @@ Rectangle {
                 }
                 Text {
                     width: parent.width
-                    text: "Tu espacio. Tu ritmo."
+                    text: "Lycs shell"
                     color: "#d8dce8"
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 25
