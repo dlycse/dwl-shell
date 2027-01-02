@@ -1,0 +1,80 @@
+// Mangobar · Obsidian
+// Objeto global (fallback): Mangobar crea una barra para cada salida sin
+// nombres de monitores ni coordenadas fijas. Para configurar perfiles, la raíz
+// debe ser un ARRAY: [ { "output": "...", ... }, { ...fallback... } ]. No se
+// puede añadir un perfil "antes de este objeto"; ver README.md.
+{
+    "layer": "top",
+    "height": 30,
+    "buffer-scale": 1,
+    "sys-interval": 5,
+
+    "modules-left": ["workspaces", "layout", "window"],
+    "modules-center": [],
+    "modules-right": [
+        "network",
+        "cpu",
+        "memory",
+        "pulseaudio",
+        "backlight",
+        "battery",
+        "clock#time",
+        "tray"
+    ],
+
+    "workspaces": {
+        "hide-empty": true,
+        "pinned": [1, 2, 3, 4],
+        "overview-label": "OVERVIEW",
+        "on-click": "activate",
+        "on-click-right": "toggle",
+        // @ipc usa la misma instancia de Mango que la barra, sin depender de
+        // que mmsg esté en PATH. mmsg sigue disponible para diagnóstico manual.
+        "on-scroll-up": "@ipc:dispatch viewtoleft_have_client",
+        "on-scroll-down": "@ipc:dispatch viewtoright_have_client"
+    },
+    "layout": {
+        "format": "{}",
+        "on-click": "@ipc:dispatch switch_layout"
+    },
+    "window": {
+        "format": "{}",
+        "max-length": 80
+    },
+    "network": {
+        "format": "{icon} {ifname}",
+        "format-wifi": "{signal} {ssid}",
+        "format-disconnected": "{icon}",
+        "format-alt": "↓{down} ↑{up}",
+        "interval": 5
+    },
+    "cpu": {
+        "format": "CPU {}%",
+        "interval": 5
+    },
+    "memory": {
+        "format": "RAM {}%",
+        "interval": 5
+    },
+    "pulseaudio": {
+        "format": "VOL {volume}% {bt}",
+        "format-muted": "MUTE {volume}% {bt}",
+        "scroll-step": 5,
+        "max-volume": 100
+    },
+    "backlight": {
+        "format": "BR {percent}%",
+        "scroll-step": 5
+    },
+    "battery": {
+        "format": "BAT {percent}% {status}",
+        "hide-on-ac": true
+    },
+    "clock#time": {
+        "format": "{:L%H:%M}"
+    },
+    "tray": {
+        "icon-size": 18,
+        "spacing": 8
+    }
+}

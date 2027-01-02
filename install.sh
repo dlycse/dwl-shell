@@ -1,51 +1,66 @@
-#!/bin/sh
-# Instalador autocontenido de dwl-shell para Arch Linux (systemd).
-set -eu
+#!/usr/bin/env bash
+# MangoWM + shell Obsidian para Arch Linux.
+# No usa dwl, Electron, AGS, Eww, swww ni fondos animados.
+set -Eeuo pipefail
 
-REPO_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_DIR=$SCRIPT_DIR
+if [[ -z "${HOME:-}" ]]; then
+    printf 'Error: HOME no está definido\n' >&2
+    exit 1
+fi
 DRY_RUN=0
 NO_DEPS=0
-SKIP_DWL_BUILD=0
-NO_SESSION=0
-
-DWL_DIR=${DWL_DIR:-$HOME/dwl}
-DWL_COMMIT=01db8aea354fe38dea5d4db82285d7dd51b99385
-IPC_SHA=9d553e3956cd35960ec31d1375fc256ab7bee605d1912d491716c9830a783ca6
-IPC_XML_SHA=b5a8c6cd3a532dbf60fbdee8598cccd3ee3e7caa544fff3fb9cca9b9276d5295
-
-PACKAGES="base-devel git pkgconf wlroots0.20 libinput wayland wayland-protocols libxkbcommon seatd xorg-xwayland mesa libdrm pango cairo pixman fcft tllist patch perl tar waybar fuzzel mako swaybg swaylock pipewire wireplumber pipewire-pulse upower gsimplecal networkmanager libnotify ttf-jetbrains-mono-nerd procps-ng foot dbus"
-BINARIES="make gcc cc pkg-config patch perl awk grep sha256sum git tar install systemctl waybar fuzzel mako swaybg swaylock wpctl gsimplecal nmcli notify-send pgrep pkill pipewire wireplumber pipewire-pulse stat foot dbus-run-session"
+CONFIG_ONLY=0
+SDDM_THEME=1
+FORCE_CONFIG=0
+MANGO_PACKAGE=arch
+MANGOBAR_PACKAGE=auto
+AUR_HELPER=
+BACKUP_ROOT=${MANGO_BACKUP_ROOT:-$HOME/.config/mango-shell-backup}
+BACKUP_DIR="$BACKUP_ROOT/$(date +%Y%m%d-%H%M%S)-$$"
+BUILD_DIR=
+declare -A BACKUP_PATHS=()
+BACKUP_COUNT=0
+SOURCE_MANGOBAR=0
+MANGOBAR_REF=0.2.3
+MANGOBAR_COMMIT=b9dbdf0912987cf12cff8bf7a73bead394a4c945
+JSONC_VALIDATOR="$SCRIPT_DIR/scripts/validate-jsonc.py"
 
 usage() {
-    cat <<EOF
+    cat <<'EOF'
 Uso: ./install.sh [opciones]
 
-Instala las dependencias, compila dwl con el parche IPC, respalda y copia las
-configuraciones en ~/.config, instala la sesión Wayland y habilita D-Bus y
-NetworkManager.
+Instala MangoWM, Mangobar y la shell Obsidian en Arch Linux. Por defecto se
+conservan las configuraciones existentes de ~/.config. --force-config las
+reemplaza después de crear un respaldo con MANIFEST.txt.
 
-Opciones:
-  --dry-run           Muestra qué haría sin modificar nada (no compila dwl)
-  --no-deps           No instala paquetes (comprueba que los binarios existan)
-  --skip-dwl-build    No recompila; exige dwl y el marcador IPC verificado
-  --no-session        No instala ni registra la sesión Wayland
-  -h, --help          Muestra esta ayuda
+  --dry-run                 muestra acciones sin modificar nada
+  --config-only             sólo instala archivos en ~/.config; sin paquetes ni sistema
+  --no-deps                 no instala paquetes; comprueba los binarios existentes
+  --no-sddm-theme           omite SDDM y el tema Obsidian
+  --force-config            reemplaza configuraciones existentes, con respaldo
+  --mango-package=arch|aur  paquete estable de Arch (defecto) o mangowm-git AUR
+  --mangobar-package=auto|aur|source|existing
+                            auto: conserva uno instalado, usa AUR si hay helper,
+                            si no compila la etiqueta 0.2.3 localmente
+  --aur-helper=COMANDO      yay, paru, pikaur u otro helper compatible
+  --backup-root=DIRECTORIO  cambia ~/.config/mango-shell-backup
+  -h, --help                muestra esta ayuda
+
+No se habilita ni reinicia SDDM. Después de una instalación real hay que probar
+Wayland, Mangobar/IPC, monitores, audio, red y QML en el equipo de destino.
 EOF
 }
 
-die() { printf 'Error: %s\n' "$1" >&2; exit 1; }
-info() { printf '==> %s\n' "$1"; }
-absolute_file() {
-    case $1 in
-        /*) printf '%s\n' "$1" ;;
-        *) (CDPATH= cd -- "$(dirname -- "$1")" && printf '%s/%s\n' "$PWD" "${1##*/}") ;;
-    esac
-}
+info() { printf '==> %s\n' "$*"; }
+warn() { printf 'Aviso: %s\n' "$*" >&2; }
+die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
 run() {
-    if [ "$DRY_RUN" -eq 1 ]; then
+    if [[ "$DRY_RUN" == 1 ]]; then
         printf '  [simulación]'
-        printf ' %s' "$@"
+        printf ' %q' "$@"
         printf '\n'
     else
         "$@"
@@ -53,240 +68,481 @@ run() {
 }
 
 as_root() {
-    if [ "$(id -u)" -eq 0 ]; then
+    if (( EUID == 0 )); then
         run "$@"
     else
         run sudo "$@"
     fi
 }
 
-verify_installed_ipc() {
-    MARKER=/usr/local/share/dwl/ipc
-    [ -x /usr/local/bin/dwl ] || die "no se encontró /usr/local/bin/dwl"
-    [ -s "$MARKER" ] || die "no se detectó un marcador IPC verificado en $MARKER"
-    grep -Fqx "commit=$DWL_COMMIT" "$MARKER" \
-        || die "el dwl instalado no corresponde al commit IPC fijado"
-    grep -Fqx "patch-sha256=$IPC_SHA" "$MARKER" \
-        || die "el marcador IPC no corresponde al parche fijado"
-    grep -Fqx "xml-sha256=$IPC_XML_SHA" "$MARKER" \
-        || die "el marcador IPC no corresponde al XML fijado"
-    BINARY_SHA=$(sha256sum /usr/local/bin/dwl | awk '{print $1}') \
-        || die "no se pudo calcular el hash de /usr/local/bin/dwl"
-    grep -Fqx "dwl-sha256=$BINARY_SHA" "$MARKER" \
-        || die "el binario instalado no corresponde al build IPC verificado"
+cleanup() {
+    if [[ -n "$BUILD_DIR" && -d "$BUILD_DIR" ]]; then
+        rm -rf -- "$BUILD_DIR"
+    fi
+}
+trap cleanup EXIT
+
+backup_path() {
+    local src=$1 label=$2 destination
+    [[ -e "$src" || -L "$src" ]] || return 0
+    if [[ -n "${BACKUP_PATHS[$src]+present}" ]]; then
+        return 0
+    fi
+    destination="$BACKUP_DIR/$label"
+    if [[ -e "$destination" || -L "$destination" ]]; then
+        destination="$destination-$((${#BACKUP_PATHS[@]} + 1))"
+    fi
+    if [[ "$DRY_RUN" == 1 ]]; then
+        printf '  [simulación] respaldo %s -> %s\n' "$src" "$destination"
+    else
+        mkdir -p "$(dirname "$destination")"
+        cp -a -- "$src" "$destination" || die "no se pudo respaldar $src"
+        if (( BACKUP_COUNT == 0 )); then
+            mkdir -p "$BACKUP_DIR"
+            : > "$BACKUP_DIR/MANIFEST.txt"
+        fi
+        printf '%s\t%s\n' "$src" "$destination" >> "$BACKUP_DIR/MANIFEST.txt"
+        info "Respaldo: $destination"
+    fi
+    BACKUP_PATHS[$src]=$destination
+    ((BACKUP_COUNT += 1))
 }
 
-backup_file() {
-    BACKUP_SRC=$1
-    BACKUP_DST=$2
-    [ -e "$BACKUP_SRC" ] || [ -L "$BACKUP_SRC" ] || return 0
-    run mkdir -p "$(dirname "$BACKUP_DST")"
-    run cp -a "$BACKUP_SRC" "$BACKUP_DST"
-    manifest="$manifest$BACKUP_SRC
-"
-    backed_up=1
+find_aur_helper() {
+    local candidate
+    if [[ -n "$AUR_HELPER" ]]; then
+        command -v "$AUR_HELPER" >/dev/null 2>&1 \
+            || die "no se encontró el helper AUR indicado: $AUR_HELPER"
+        return 0
+    fi
+    for candidate in yay paru pikaur; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            AUR_HELPER=$candidate
+            return 0
+        fi
+    done
+    return 1
 }
 
-while [ "$#" -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
     case "$1" in
-        --dry-run)           DRY_RUN=1 ;;
-        --no-deps)           NO_DEPS=1 ;;
-        --skip-dwl-build)    SKIP_DWL_BUILD=1 ;;
-        --no-session)        NO_SESSION=1 ;;
-        -h|--help)           usage; exit 0 ;;
-        *)                   usage >&2; die "opción desconocida: $1" ;;
+        --dry-run) DRY_RUN=1 ;;
+        --config-only) CONFIG_ONLY=1; NO_DEPS=1 ;;
+        --no-deps) NO_DEPS=1 ;;
+        --no-sddm-theme) SDDM_THEME=0 ;;
+        --force-config) FORCE_CONFIG=1 ;;
+        --mango-package=*) MANGO_PACKAGE=${1#*=} ;;
+        --mangobar-package=*) MANGOBAR_PACKAGE=${1#*=} ;;
+        --aur-helper=*) AUR_HELPER=${1#*=} ;;
+        --backup-root=*)
+            BACKUP_ROOT=${1#*=}
+            BACKUP_DIR="$BACKUP_ROOT/$(date +%Y%m%d-%H%M%S)-$$"
+            ;;
+        -h|--help) usage; exit 0 ;;
+        *) usage >&2; die "opción desconocida: $1" ;;
     esac
     shift
 done
 
-# --- Comprobaciones previas ---
-if [ "$DRY_RUN" -eq 0 ]; then
-    [ "$(id -u)" -ne 0 ] \
-        || die "ejecuta ./install.sh como usuario normal; el script usa sudo internamente"
-fi
-[ -f /etc/os-release ] || die "no se encontró /etc/os-release"
-# shellcheck disable=SC1091
-. /etc/os-release
-[ "${ID:-}" = "arch" ] || die "esta versión soporta solo Arch Linux (ID=arch); detectado: ${ID:-desconocido}"
-command -v pacman >/dev/null 2>&1 || die "no se encontró pacman"
-if [ "$(id -u)" -ne 0 ] && [ "$DRY_RUN" -eq 0 ]; then
-    command -v sudo >/dev/null 2>&1 || die "se necesita sudo para instalar en /usr/local"
-fi
-
-if [ "$NO_DEPS" -eq 0 ]; then
-    missing=""
-    for pkg in $PACKAGES; do
-        pacman -Q "$pkg" >/dev/null 2>&1 || missing="$missing $pkg"
-    done
-    if [ -n "$missing" ]; then
-        info "Instalando dependencias:$missing"
-        # Los nombres proceden de la lista fija de arriba.
-        # shellcheck disable=SC2086
-        as_root pacman -S --needed $missing
-    else
-        info "Todas las dependencias ya están instaladas"
+[[ "$MANGO_PACKAGE" == arch || "$MANGO_PACKAGE" == aur ]] \
+    || die "--mango-package debe ser arch o aur"
+[[ "$MANGOBAR_PACKAGE" == auto || "$MANGOBAR_PACKAGE" == aur || "$MANGOBAR_PACKAGE" == source || "$MANGOBAR_PACKAGE" == existing ]] \
+    || die "--mangobar-package debe ser auto, aur, source o existing"
+# No se necesita Arch ni sudo para revisar el repositorio con --dry-run o
+# --config-only. En modo sistema sí se comprueban estos requisitos.
+if [[ "$DRY_RUN" != 1 && "$CONFIG_ONLY" != 1 ]]; then
+    [[ -r /etc/os-release ]] || die "no se encontró /etc/os-release"
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    [[ "${ID:-}" == arch ]] \
+        || die "este instalador es para Arch Linux (ID=arch); detectado: ${ID:-desconocido}"
+    command -v pacman >/dev/null 2>&1 || die "no se encontró pacman"
+    if (( EUID != 0 )); then
+        command -v sudo >/dev/null 2>&1 || die "se necesita sudo"
     fi
 fi
 
-for bin in $BINARIES; do
-    command -v "$bin" >/dev/null 2>&1 \
-        || die "falta el binario '$bin' (ejecuta ./install.sh sin --no-deps)"
+# Comprueba que el repositorio completo está antes de tocar el sistema.
+for file in \
+    config/mango/config.conf config/mango/bind.conf config/mango/monitors.conf \
+    config/mango/mango.desktop config/mango/scripts/wallpaper.sh \
+    config/mango/scripts/osd.sh config/mango/scripts/screenshot.sh \
+    config/mangobar/config.jsonc config/mangobar/style.css \
+    config/fuzzel/fuzzel.ini config/mako/config config/kitty/kitty.conf \
+    config/fish/config.fish config/fish/functions/fish_prompt.fish \
+    config/fish/functions/fish_right_prompt.fish config/fish/functions/fish_greeting.fish \
+    config/wob/wob.ini config/swayidle/config config/mango/wallpaper.png \
+    scripts/install-sddm-theme.sh scripts/validate-jsonc.py; do
+    [[ -f "$REPO_DIR/$file" ]] || die "falta el archivo del repositorio: $REPO_DIR/$file"
 done
-
-# --- Copia de seguridad ANTES de tocar nada ---
-BACKUP_DIR=$HOME/.config/dwl-shell-backup-$(date +%Y%m%d-%H%M%S)-$$
-backed_up=0
-manifest=
-
-for rel in \
-    waybar/config.jsonc waybar/style.css waybar/config waybar/config.json \
-    fuzzel/fuzzel.ini mako/config swaylock/config \
-    dwl-shell/autostart.sh dwl-shell/network-menu.sh dwl-shell/config.h
-do
-    backup_file "$HOME/.config/$rel" "$BACKUP_DIR/$rel"
-done
-if [ "$NO_SESSION" -eq 0 ]; then
-    for rel in dwl-shell/dwl-session.sh dwl-shell/dwl.desktop; do
-        backup_file "$HOME/.config/$rel" "$BACKUP_DIR/$rel"
+if [[ "$SDDM_THEME" == 1 ]]; then
+    for file in Main.qml metadata.desktop theme.conf background.svg; do
+        [[ -f "$REPO_DIR/config/sddm/obsidian-mango/$file" ]] \
+            || die "falta el tema SDDM: config/sddm/obsidian-mango/$file"
     done
 fi
 
-# El build y las copias instaladas deben usar la misma configuración. Si ya
-# existe una configuración editable, se conserva y se copia esa, no la de
-# referencia del repositorio.
-if [ -n "${DWL_CONFIG:-}" ]; then
-    CONFIG_SOURCE=$DWL_CONFIG
-elif [ -f "$DWL_DIR/config.h" ]; then
-    CONFIG_SOURCE=$DWL_DIR/config.h
-else
-    CONFIG_SOURCE=$REPO_DIR/config/dwl-shell/config.h
-fi
-[ -f "$CONFIG_SOURCE" ] || die "no existe la configuración de instalación: $CONFIG_SOURCE"
-CONFIG_SOURCE=$(absolute_file "$CONFIG_SOURCE") \
-    || die "no se pudo resolver la ruta de la configuración de instalación"
-
-if [ "$SKIP_DWL_BUILD" -eq 0 ]; then
-    backup_file "$DWL_DIR/config.h" "$BACKUP_DIR/dwl/config.h"
-    backup_file /usr/local/bin/dwl "$BACKUP_DIR/system/dwl"
-    backup_file /usr/local/share/man/man1/dwl.1 "$BACKUP_DIR/system/dwl.1"
-    backup_file /usr/local/share/dwl/ipc "$BACKUP_DIR/system/ipc"
-fi
-if [ "$NO_SESSION" -eq 0 ]; then
-    backup_file /usr/local/bin/dwl-session "$BACKUP_DIR/system/dwl-session"
-    backup_file /usr/share/wayland-sessions/dwl.desktop "$BACKUP_DIR/system/dwl.desktop-usr-share"
-    backup_file /usr/local/share/wayland-sessions/dwl.desktop "$BACKUP_DIR/system/dwl.desktop-usr-local-share"
-fi
-
-if [ "$backed_up" -eq 0 ]; then
-    info "No había configuraciones previas que respaldar"
-else
-    if [ "$DRY_RUN" -eq 1 ]; then
-        info "Simulación: respaldo en: $BACKUP_DIR"
+validate_jsonc_file() {
+    local file=$1
+    if command -v python3 >/dev/null 2>&1; then
+        python3 "$JSONC_VALIDATOR" --quiet "$file" \
+            || die "JSONC inválido: $file"
+    elif [[ "$DRY_RUN" == 1 ]]; then
+        printf '  [simulación] validación JSONC con python3: %s\n' "$file"
     else
-        info "Copia de seguridad en: $BACKUP_DIR"
-        printf '%s' "$manifest" > "$BACKUP_DIR/MANIFEST.txt"
+        die "falta python3 para validar $file"
     fi
-fi
-
-# --- Compilar dwl con IPC ---
-if [ "$DRY_RUN" -eq 1 ]; then
-    info "Simulación: se compilaría dwl con el parche IPC en una copia temporal"
-    if [ "$SKIP_DWL_BUILD" -eq 0 ]; then
-        run "$REPO_DIR/scripts/build-dwl-ipc.sh"
-    fi
-elif [ "$SKIP_DWL_BUILD" -eq 0 ]; then
-    info "Compilando dwl con el parche IPC..."
-    # install.sh siempre instala en el sistema real; DESTDIR es solo una
-    # utilidad del script de compilación para embalaje/pruebas aisladas.
-    DWL_DIR="$DWL_DIR" DWL_CONFIG="$CONFIG_SOURCE" PREFIX=/usr/local DESTDIR= "$REPO_DIR/scripts/build-dwl-ipc.sh"
-fi
-if [ "$DRY_RUN" -eq 0 ]; then
-    verify_installed_ipc
-fi
-
-# Conservar una copia editable del config que se usó en la compilación. Si el
-# usuario ya tiene $DWL_DIR/config.h, no se toca; el build lo usa directamente.
-if [ ! -e "$DWL_DIR/config.h" ] && [ ! -L "$DWL_DIR/config.h" ]; then
-    run mkdir -p "$DWL_DIR"
-    run install -m644 "$CONFIG_SOURCE" "$DWL_DIR/config.h"
-fi
-
-# Evitar que un config antiguo de Waybar (sin extensión) oculte config.jsonc.
-for legacy in "$HOME/.config/waybar/config" "$HOME/.config/waybar/config.json"; do
-    if [ -e "$legacy" ] || [ -L "$legacy" ]; then
-        run rm -f -- "$legacy"
-    fi
-done
-
-# --- Copia de las nuevas configuraciones ---
-install_file() {
-    INSTALL_SRC=$REPO_DIR/config/$1
-    INSTALL_DST=$HOME/.config/$2
-    [ -f "$INSTALL_SRC" ] || die "falta el archivo del repositorio: $INSTALL_SRC"
-    run mkdir -p "$(dirname "$INSTALL_DST")"
-    run install -m644 "$INSTALL_SRC" "$INSTALL_DST"
-}
-install_script() {
-    INSTALL_SRC=$REPO_DIR/config/$1
-    INSTALL_DST=$HOME/.config/$2
-    [ -f "$INSTALL_SRC" ] || die "falta el archivo del repositorio: $INSTALL_SRC"
-    run mkdir -p "$(dirname "$INSTALL_DST")"
-    run install -m755 "$INSTALL_SRC" "$INSTALL_DST"
 }
 
-install_config() {
-    INSTALL_DST=$HOME/.config/dwl-shell/config.h
-    # DWL_CONFIG puede apuntar ya a esta copia; no hacer install sobre sí mismo.
-    [ "$CONFIG_SOURCE" = "$INSTALL_DST" ] && return 0
-    run mkdir -p "$(dirname "$INSTALL_DST")"
-    run install -m644 "$CONFIG_SOURCE" "$INSTALL_DST"
+# Esta validación es sólo de los archivos de referencia. La validación nativa
+# de Mango se hace después de copiar la configuración, pero antes de registrar
+# la sesión, instalar SDDM o habilitar servicios.
+validate_source_files() {
+    local script
+    for script in "$REPO_DIR"/config/mango/scripts/*.sh; do
+        bash -n "$script" || die "sintaxis Bash incorrecta: $script"
+    done
+    bash -n "$REPO_DIR/scripts/install-sddm-theme.sh" \
+        || die "sintaxis Bash incorrecta: scripts/install-sddm-theme.sh"
+    validate_jsonc_file "$REPO_DIR/config/mangobar/config.jsonc"
+    if [[ "$SDDM_THEME" == 1 ]]; then
+        grep -Eq '^MainScript=Main\.qml$' \
+            "$REPO_DIR/config/sddm/obsidian-mango/metadata.desktop" \
+            || die "metadata.desktop no apunta a Main.qml"
+        grep -Eq '^Theme-API=2\.0$' \
+            "$REPO_DIR/config/sddm/obsidian-mango/metadata.desktop" \
+            || die "el tema SDDM requiere Theme-API=2.0"
+        grep -Eq '^QtVersion=6$' \
+            "$REPO_DIR/config/sddm/obsidian-mango/metadata.desktop" \
+            || die "metadata.desktop debe declarar QtVersion=6"
+    fi
+    info "Archivos de referencia revisados (sintaxis y JSONC)"
+}
+validate_source_files
+
+BASE_PACKAGES=(
+    base-devel git pkgconf meson ninja python
+    wayland wayland-protocols libinput libdrm pixman libxkbcommon pcre2
+    pango cairo cjson libxcb xcb-util-wm libglvnd mesa xorg-xwayland seatd wlroots0.20 scenefx
+    kitty fish fuzzel mako swaybg waylock swayidle wob brightnessctl
+    pipewire wireplumber pipewire-pulse libpulse
+    networkmanager libnotify dbus upower procps-ng
+    wl-clipboard grim slurp wlr-randr jq playerctl
+    ttf-jetbrains-mono-nerd ttf-jetbrains-mono
+    # Dependencias de compilación de Mangobar 0.2.3 (meson.build).
+    # libxkbcommon ya está arriba y proporciona xkbregistry; systemd-libs
+    # proporciona libudev.so y libsystemd. xcb-util-wm proporciona xcb-icccm
+    # libglvnd proporciona glesv2 y mesa proporciona el controlador OpenGL.
+    # No usar nombres de biblioteca como paquetes Arch inexistentes
+    # (libxkbregistry/libudev).
+    fcft tllist gdk-pixbuf2 alsa-lib systemd-libs
+)
+AUR_PACKAGES=()
+[[ "$MANGO_PACKAGE" == arch ]] && BASE_PACKAGES+=(mangowm) || AUR_PACKAGES+=(mangowm-git)
+[[ "$SDDM_THEME" == 1 ]] && BASE_PACKAGES+=(sddm qt6-base qt6-declarative qt6-svg)
+
+if (( NO_DEPS || CONFIG_ONLY )); then
+    MANGOBAR_PACKAGE=existing
+elif [[ "$MANGOBAR_PACKAGE" == auto ]]; then
+    if command -v mangobar >/dev/null 2>&1; then
+        MANGOBAR_PACKAGE=existing
+        info "mangobar ya está disponible; se conservará"
+    elif find_aur_helper >/dev/null 2>&1; then
+        MANGOBAR_PACKAGE=aur
+    else
+        MANGOBAR_PACKAGE=source
+        info "No hay helper AUR; se compilará Mangobar 0.2.3 localmente"
+    fi
+fi
+[[ "$MANGOBAR_PACKAGE" == aur ]] && AUR_PACKAGES+=(mangobar-git)
+[[ "$MANGOBAR_PACKAGE" == source ]] && SOURCE_MANGOBAR=1
+
+# Con --no-deps/--config-only no se instala ningún paquete AUR. En --dry-run
+# tampoco hace falta tener un helper instalado: la simulación debe funcionar en
+# un equipo sin yay/paru/pikaur.
+if ((${#AUR_PACKAGES[@]})) && (( DRY_RUN == 0 && NO_DEPS == 0 && CONFIG_ONLY == 0 )); then
+    find_aur_helper >/dev/null 2>&1 \
+        || die "se solicitan paquetes AUR pero no hay yay, paru o pikaur; usa --mangobar-package=source o --mango-package=arch"
+    (( EUID != 0 )) \
+        || die "no ejecutes helpers AUR como root; inicia el instalador con tu usuario normal"
+fi
+
+install_base_packages() {
+    (( NO_DEPS || CONFIG_ONLY )) && return 0
+    ((${#BASE_PACKAGES[@]})) || return 0
+    info "Instalando dependencias de Arch (${#BASE_PACKAGES[@]} paquetes)"
+    if (( EUID == 0 )); then
+        run pacman -S --needed "${BASE_PACKAGES[@]}"
+    else
+        run sudo pacman -S --needed "${BASE_PACKAGES[@]}"
+    fi
 }
 
-install_file waybar/config.jsonc       waybar/config.jsonc
-install_file waybar/style.css          waybar/style.css
-install_file fuzzel/fuzzel.ini         fuzzel/fuzzel.ini
-install_file mako/config               mako/config
-install_file swaylock/config           swaylock/config
-install_script dwl-shell/autostart.sh    dwl-shell/autostart.sh
-install_script dwl-shell/network-menu.sh dwl-shell/network-menu.sh
-install_config
-if [ "$NO_SESSION" -eq 0 ]; then
-    install_file dwl-shell/dwl-session.sh  dwl-shell/dwl-session.sh
-    install_file dwl-shell/dwl.desktop     dwl-shell/dwl.desktop
-fi
-
-# --- Sesión Wayland ---
-if [ "$NO_SESSION" -eq 0 ]; then
-    as_root install -m755 "$REPO_DIR/config/dwl-shell/dwl-session.sh" /usr/local/bin/dwl-session
-    # Un solo desktop canónico: make install y dwl-instalador usan /usr/local/share.
-    # La copia en /usr/share se retira después de respaldarla para evitar dos
-    # entradas "dwl" con distinto contenido en los gestores de sesión.
-    as_root mkdir -p /usr/local/share/wayland-sessions
-    as_root install -m644 "$REPO_DIR/config/dwl-shell/dwl.desktop" /usr/local/share/wayland-sessions/dwl.desktop
-    if [ -e /usr/share/wayland-sessions/dwl.desktop ] || [ -L /usr/share/wayland-sessions/dwl.desktop ]; then
-        as_root rm -f /usr/share/wayland-sessions/dwl.desktop
+install_aur_packages() {
+    (( NO_DEPS || CONFIG_ONLY )) && return 0
+    ((${#AUR_PACKAGES[@]})) || return 0
+    if [[ "$DRY_RUN" == 1 ]]; then
+        printf '  [simulación] helper AUR -S --needed'
+        printf ' %q' "${AUR_PACKAGES[@]}"
+        printf '\n'
+        return 0
     fi
-    if [ "$DRY_RUN" -eq 0 ]; then
-        info "Sesión 'dwl' registrada en /usr/local/share/wayland-sessions/dwl.desktop"
-    fi
-fi
+    find_aur_helper >/dev/null 2>&1 || die "no hay un helper AUR disponible"
+    info "Instalando paquetes AUR: ${AUR_PACKAGES[*]}"
+    run "$AUR_HELPER" -S --needed "${AUR_PACKAGES[@]}"
+}
 
-# NetworkManager y el bus de sistema son requisitos de WiFi y notificaciones.
-# En un sistema ya arrancado con systemd también los arranca; en chroot solo
-# deja los enlaces de habilitación para el próximo arranque.
-if [ -d /run/systemd/system ]; then
-    info "Habilitando y arrancando dbus y NetworkManager..."
-    as_root systemctl enable --now dbus.service NetworkManager.service \
-        || die "no se pudieron habilitar y arrancar dbus y NetworkManager"
+build_mangobar() {
+    (( SOURCE_MANGOBAR )) || return 0
+    (( NO_DEPS || CONFIG_ONLY )) && return 0
+    local src actual
+    if [[ "$DRY_RUN" == 1 ]]; then
+        printf '  [simulación] git clone --depth 1 --branch %s https://github.com/mangowm/mangobar.git\n' "$MANGOBAR_REF"
+        printf '  [simulación] meson setup build --prefix=/usr/local --buildtype=release\n'
+        printf '  [simulación] ninja -C build && ninja -C build install (con privilegios)\n'
+        backup_path /usr/local/bin/mangobar system/usr/local/bin/mangobar
+        return 0
+    fi
+    for command in git meson ninja pkg-config; do
+        command -v "$command" >/dev/null 2>&1 || die "falta $command para compilar Mangobar"
+    done
+    BUILD_DIR=$(mktemp -d "${TMPDIR:-/tmp}/mango-shell-build.XXXXXX")
+    src="$BUILD_DIR/mangobar"
+    info "Compilando Mangobar $MANGOBAR_REF en una copia temporal"
+    git clone --quiet --depth 1 --branch "$MANGOBAR_REF" \
+        https://github.com/mangowm/mangobar.git "$src"
+    actual=$(git -C "$src" rev-parse HEAD)
+    [[ "$actual" == "$MANGOBAR_COMMIT" ]] \
+        || die "el commit de Mangobar cambió: esperado $MANGOBAR_COMMIT, obtenido $actual"
+    (
+        cd "$src"
+        meson setup build --prefix=/usr/local --buildtype=release
+        ninja -C build
+    )
+    [[ -x "$src/build/mangobar" ]] || die "la compilación no produjo build/mangobar"
+    backup_path /usr/local/bin/mangobar system/usr/local/bin/mangobar
+    as_root ninja -C "$src/build" install
+    [[ -x /usr/local/bin/mangobar ]] || die "no se instaló /usr/local/bin/mangobar"
+    info "Mangobar compilado e instalado en /usr/local/bin/mangobar"
+}
+
+verify_commands() {
+    (( DRY_RUN == 0 && CONFIG_ONLY == 0 )) || return 0
+    local command
+    # mmsg se instala junto con Mango y permite diagnosticar el IPC desde una
+    # terminal; wlr-randr permite conocer los nombres de las salidas.
+    for command in mango mmsg kitty fish fuzzel mako swaybg waylock swayidle wob wpctl brightnessctl grim slurp wlr-randr playerctl pkill awk; do
+        command -v "$command" >/dev/null 2>&1 \
+            || die "falta el binario $command; revisa la instalación de paquetes"
+    done
+    if ! command -v mangobar >/dev/null 2>&1 && [[ ! -x /usr/local/bin/mangobar ]]; then
+        die "falta mangobar; revisa el paquete o /usr/local/bin"
+    fi
+    if [[ "$SDDM_THEME" == 1 ]]; then
+        # SDDM 0.21+ usa este binario cuando el metadato declara QtVersion=6.
+        # No conviene activar un tema que no puede cargar el greeter instalado.
+        if ! command -v sddm-greeter-qt6 >/dev/null 2>&1 && [[ ! -x /usr/bin/sddm-greeter-qt6 ]]; then
+            die "falta sddm-greeter-qt6; instala SDDM 0.21+ con Qt 6 o usa --no-sddm-theme"
+        fi
+    fi
+}
+
+install_user_file() {
+    local src=$1 rel=$2 mode=$3 dst="$HOME/.config/$2"
+    [[ -f "$src" ]] || die "falta el archivo de configuración: $src"
+    if [[ -e "$dst" || -L "$dst" ]]; then
+        if [[ -f "$dst" ]] && cmp -s -- "$src" "$dst"; then
+            info "Sin cambios: $dst"
+            return 0
+        fi
+        if [[ -d "$dst" && ! -L "$dst" ]]; then
+            die "el destino es un directorio: $dst"
+        fi
+        if [[ "$FORCE_CONFIG" != 1 ]]; then
+            info "Conservo configuración existente (usa --force-config para reemplazarla): $dst"
+            return 0
+        fi
+        backup_path "$dst" "home/.config/$rel"
+    fi
+    run mkdir -p "$(dirname "$dst")"
+    run install -m"$mode" "$src" "$dst"
+}
+
+install_user_configs() {
+    local entries=(
+        mango/config.conf:644
+        mango/bind.conf:644
+        mango/monitors.conf:644
+        mango/scripts/wallpaper.sh:755
+        mango/scripts/osd.sh:755
+        mango/scripts/screenshot.sh:755
+        mangobar/config.jsonc:644
+        mangobar/style.css:644
+        fuzzel/fuzzel.ini:644
+        mako/config:644
+        kitty/kitty.conf:644
+        fish/config.fish:644
+        fish/functions/fish_prompt.fish:644
+        fish/functions/fish_right_prompt.fish:644
+        fish/functions/fish_greeting.fish:644
+        wob/wob.ini:644
+        swayidle/config:644
+        mango/wallpaper.png:644
+    )
+    local entry rel mode
+    for entry in "${entries[@]}"; do
+        rel=${entry%:*}
+        mode=${entry##*:}
+        install_user_file "$REPO_DIR/config/$rel" "$rel" "$mode"
+    done
+}
+
+install_session() {
+    (( CONFIG_ONLY == 0 )) || return 0
+    local src="$REPO_DIR/config/mango/mango.desktop"
+    local dst=/usr/share/wayland-sessions/mango.desktop
+    if [[ -f "$dst" ]] && grep -Eq '^Exec=(.*/)?mango([[:space:]]|$)' "$dst"; then
+        info "Conservo la entrada de sesión Mango existente: $dst"
+        return 0
+    fi
+    if [[ -e "$dst" || -L "$dst" ]]; then
+        [[ ! -d "$dst" || -L "$dst" ]] || die "el destino de sesión es un directorio: $dst"
+        backup_path "$dst" "system/${dst#/}"
+    fi
+    as_root mkdir -p "$(dirname "$dst")"
+    as_root install -m644 "$src" "$dst"
+    if [[ "$DRY_RUN" == 1 ]]; then
+        info "Simulación: registraría la sesión Mango en $dst"
+    else
+        info "Sesión Mango registrada en $dst"
+    fi
+}
+
+install_sddm_theme() {
+    (( SDDM_THEME == 1 && CONFIG_ONLY == 0 )) || return 0
+    info "Instalando el tema SDDM Obsidian local"
+    DRY_RUN="$DRY_RUN" FORCE_CONFIG="$FORCE_CONFIG" \
+        bash "$REPO_DIR/scripts/install-sddm-theme.sh"
+}
+
+enable_system_services() {
+    (( CONFIG_ONLY == 0 )) || return 0
+    if [[ "$DRY_RUN" == 1 ]]; then
+        as_root systemctl enable dbus.service seatd.service NetworkManager.service
+        return 0
+    fi
+    [[ -d /run/systemd/system ]] || {
+        info "systemd no está activo; no se habilitan servicios ahora"
+        return 0
+    }
+    local unit
+    for unit in dbus.service seatd.service; do
+        if systemctl cat "$unit" >/dev/null 2>&1; then
+            as_root systemctl enable "$unit"
+        else
+            info "Unidad no disponible; se omite: $unit"
+        fi
+    done
+    if systemctl is-active --quiet iwd.service \
+        || systemctl is-active --quiet systemd-networkd.service; then
+        info "Red ya gestionada por iwd/systemd-networkd; no se cambia"
+    else
+        as_root systemctl enable --now NetworkManager.service
+    fi
+}
+
+validate_configs() {
+    if [[ "$DRY_RUN" == 1 ]]; then
+        printf '  [simulación] validación nativa de Mango, JSONC y Fish\n'
+        return 0
+    fi
+
+    local config="$HOME/.config/mango/config.conf"
+    local jsonc="$HOME/.config/mangobar/config.jsonc"
+    local script file
+    [[ -f "$config" ]] || die "falta la configuración instalada: $config"
+    [[ -f "$jsonc" ]] || die "falta la configuración instalada: $jsonc"
+
+    # Este parseo reconoce comentarios y comas finales sin borrar texto dentro
+    # de cadenas (por ejemplo, URLs o // dentro de un SSID).
+    validate_jsonc_file "$jsonc"
+    info "Mangobar config.jsonc pasó la validación JSONC"
+
+    if command -v mango >/dev/null 2>&1; then
+        # -p sólo analiza la configuración y sus source; no inicia Wayland ni
+        # ejecuta exec_once. Debe fallar la instalación antes de tocar sesión,
+        # SDDM o servicios si Mango encuentra errores o atajos conflictivos.
+        if ! mango -c "$config" -p; then
+            die "Mango rechazó $config; revisa el error y los respaldos"
+        fi
+        info "Mango aceptó config.conf y sus archivos source"
+    elif (( CONFIG_ONLY == 0 )); then
+        die "falta mango para validar la configuración"
+    else
+        warn "mango no está instalado; se omite su validación nativa en --config-only"
+    fi
+
+    # También revisa las copias instaladas, incluidas las que el usuario
+    # conservó en lugar de reemplazar con --force-config.
+    for script in "$HOME"/.config/mango/scripts/*.sh; do
+        [[ -f "$script" ]] || continue
+        bash -n "$script" || die "sintaxis Bash incorrecta: $script"
+    done
+
+    if command -v fish >/dev/null 2>&1; then
+        if ! fish -n "$HOME/.config/fish/config.fish"; then
+            die "Fish rechazó ~/.config/fish/config.fish"
+        fi
+        for file in "$HOME"/.config/fish/functions/*.fish; do
+            [[ -f "$file" ]] || continue
+            if ! fish -n "$file"; then
+                die "Fish rechazó $file"
+            fi
+        done
+        info "Fish aceptó la sintaxis de los archivos instalados"
+    elif (( CONFIG_ONLY == 0 )); then
+        die "falta fish para validar la configuración"
+    else
+        warn "fish no está instalado; se omite su validación en --config-only"
+    fi
+}
+
+install_base_packages
+install_aur_packages
+build_mangobar
+verify_commands
+install_user_configs
+# No registrar sesión, instalar SDDM ni habilitar servicios antes de esta
+# comprobación: un error deja los respaldos disponible sin cambiar el arranque.
+validate_configs
+install_session
+install_sddm_theme
+enable_system_services
+
+if [[ "$DRY_RUN" == 1 ]]; then
+    info "Simulación completada; no se modificó ningún archivo"
+elif [[ "$CONFIG_ONLY" == 1 ]]; then
+    info "Configuración de usuario instalada; no se tocaron paquetes ni servicios"
 else
-    info "Habilitando dbus y NetworkManager para el próximo arranque..."
-    as_root systemctl enable dbus.service NetworkManager.service \
-        || die "no se pudieron habilitar dbus y NetworkManager"
+    info "Instalación completada; falta validar la sesión real en Arch"
 fi
+if (( BACKUP_COUNT > 0 )) && [[ "$DRY_RUN" != 1 ]]; then
+    info "Respaldo principal: $BACKUP_DIR (MANIFEST.txt incluido)"
+fi
+cat <<'EOF'
 
-info "Listo. Próximos pasos:"
-printf '  1. Elige tu fondo en ~/Pictures/wallpaper.jpg (o DWL_SHELL_WALLPAPER).\n'
-printf '  2. Comprueba los servicios con: systemctl is-active dbus NetworkManager\n'
-printf '  3. Si quieres otro layout de teclado, exporta XKB_DEFAULT_LAYOUT (p. ej. latam).\n'
-printf '  4. Reinicia la sesión y elige "dwl" en tu gestor de inicio de sesión.\n'
-printf '     Clic en el reloj: calendario · rueda sobre volumen: ±5%% · clic en el icono WiFi: elegir red.\n'
+Próximos pasos:
+  1. Elige un fondo en ~/Pictures/wallpaper.png|jpg o exporta MANGO_WALLPAPER.
+  2. Dentro de Mango, ejecuta wlr-randr para conocer tus salidas.
+  3. Activa audio con:
+       systemctl --user enable --now pipewire pipewire-pulse wireplumber
+  4. Selecciona Mango en el gestor de sesiones. SDDM no fue habilitado ni reiniciado.
+  5. Comprueba la configuración y el IPC dentro de Mango con:
+       mango -c ~/.config/mango/config.conf -p
+       mmsg get layouts
+  6. Si instalaste el tema, prueba su QML con:
+       sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/obsidian-mango
+     Esta prueba no valida la selección del tema por el daemon SDDM.
+
+Consulta README.md para atajos, recuperación y los límites de esta validación.
+EOF

@@ -18,8 +18,8 @@
 #modules-left,
 #modules-center,
 #modules-right {
-  background: #1e1e2ef2;
-  border: 1px solid #cba6f738;
+  background: rgba(30, 30, 46, 0.9490);
+  border: 1px solid rgba(203, 166, 247, 0.2196);
   border-radius: 14px;
   padding: 0 14px;
   margin: 0 6px;
@@ -79,8 +79,8 @@
 }
 
 tooltip {
-  background: #1e1e2ef7;
-  border: 1px solid #cba6f755;
+  background: rgba(30, 30, 46, 0.9686);
+  border: 1px solid rgba(203, 166, 247, 0.3333);
   border-radius: 10px;
   color: #cdd6f4;
   font-family: "JetBrainsMono Nerd Font", monospace;

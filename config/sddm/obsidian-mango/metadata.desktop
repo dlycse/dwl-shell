@@ -1,0 +1,13 @@
+[SddmGreeterTheme]
+Name=Obsidian Mango
+Description=Tema oscuro Obsidian creado desde cero para MangoWM
+Author=MangoWM shell contributors
+Copyright=2026 MangoWM shell contributors
+License=MIT
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=obsidian-mango
+Theme-API=2.0
+QtVersion=6

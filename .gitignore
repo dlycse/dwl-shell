@@ -1,5 +1,11 @@
 # Copias de seguridad locales generadas por install.sh
 .config/dwl-shell-backup-*/
+.config/mango-shell-backup-*/
+.config/mango-shell-sddm-backup-*/
+
+# Cachés de los validadores Python
+__pycache__/
+*.pyc
 
 # Artefactos y editor
 *.bak
