@@ -1,6 +1,7 @@
 #!/bin/sh
 # Menú WiFi de dwl-shell: clic en el icono de red -> fuzzel -> nmcli.
 # Se ejecuta solo al hacer clic; no hay sondeos ni bucles en segundo plano.
+# La contraseña se entrega por stdin con --ask, nunca como argumento de nmcli.
 set -eu
 
 command -v nmcli >/dev/null 2>&1 || exit 0
@@ -27,7 +28,7 @@ nmcli_c() {
 
 # --rescan no evita lanzar un escaneo en cada clic; se pide explícitamente abajo.
 wifi_list() {
-    nmcli_c -t --escape yes -f IN-USE,SSID,SIGNAL,SECURITY device wifi list --rescan no 2>/dev/null || true
+    nmcli_c -t --escape yes -f IN-USE,SSID,SIGNAL,SECURITY,BSSID device wifi list --rescan no 2>/dev/null || true
 }
 
 # split_terse divide por dos puntos no escapados y desescapa '\:' y '\\'.
@@ -57,18 +58,33 @@ function split_terse(s, a,    i, c, n, field, escaped) {
 
 security_of() {
     WANTED_SSID=$1
-    export WANTED_SSID
+    WANTED_SIGNAL=${2-}
+    WANTED_BSSID=${3-}
+    export WANTED_SSID WANTED_SIGNAL WANTED_BSSID
     wifi_list | awk "$TERSE_AWK"'
-        BEGIN { wanted = ENVIRON["WANTED_SSID"]; found = 0 }
+        BEGIN {
+            wanted = ENVIRON["WANTED_SSID"]
+            wanted_signal = ENVIRON["WANTED_SIGNAL"]
+            wanted_bssid = ENVIRON["WANTED_BSSID"]
+            found = 0; ambiguous = 0; security = ""
+        }
         {
             nf = split_terse($0, f)
-            if (nf == 4 && f[2] == wanted) {
-                print (f[4] == "" ? "--" : f[4])
+            same_signal = f[3] == wanted_signal
+            same_bssid = wanted_bssid == "" || (nf == 5 && f[5] == wanted_bssid)
+            if ((nf == 4 || nf == 5) && f[2] == wanted && same_signal && same_bssid) {
+                # En modo terse, SECURITY vacío significa red abierta.
+                # No usar «--» como sentinel: podría confundirse con un valor real.
+                current = f[4]
+                if (!found) security = current
+                else if (security != current) ambiguous = 1
                 found = 1
-                exit
             }
         }
-        END { if (!found) print "UNKNOWN" }'
+        END {
+            if (ambiguous || !found) print "UNKNOWN"
+            else print security
+        }'
 }
 
 choice=$(
@@ -76,12 +92,19 @@ choice=$(
         wifi_list | awk "$TERSE_AWK"'
             {
                 nf = split_terse($0, f)
-                if (nf == 4 && f[2] != "")
-                    printf "%s %s  [%s%%]\n", (f[1] == "*" ? "*" : " "), f[2], f[3]
+                if ((nf == 4 || nf == 5) && f[2] != "") {
+                    display = sprintf("%s %s  [%s%%]", (f[1] == "*" ? "*" : " "), f[2], f[3])
+                    # La segunda columna lleva BSSID pero Fuzzel sólo muestra
+                    # la primera (--with-nth=1) y devuelve la línea completa.
+                    if (nf == 5 && f[5] != "")
+                        printf "%s\t%s\n", display, f[5]
+                    else
+                        printf "%s\n", display
+                }
             }'
         printf '  Buscar redes\n'
         printf '  Desconectar\n'
-    } | fuzzel --dmenu --prompt='WiFi › ' --minimal-lines
+    } | fuzzel --dmenu --prompt='WiFi › ' --minimal-lines --with-nth=1
 ) || exit 0
 
 [ -n "$choice" ] || exit 0
@@ -105,23 +128,48 @@ case "$choice" in
         fi
         ;;
     *)
+        # Fuzzel devuelve la línea completa, pero muestra sólo la primera
+        # columna. El último tabulador separa el BSSID invisible del texto.
+        tab=$(printf '\t')
+        bssid=
+        case $choice in
+            *"$tab"*)
+                entry=$(printf '%s\n' "$choice" | sed 's/\t[^\t]*$//')
+                bssid=$(printf '%s\n' "$choice" | sed 's/.*\t//')
+                ;;
+            *) entry=$choice ;;
+        esac
         # Las entradas del menú tienen dos caracteres de prefijo ("* " o "  ").
         # Quitar solo esos dos caracteres conserva los asteriscos del propio SSID.
-        case $choice in
-            '* '*|'  '*) entry=${choice#??} ;;
-            *) entry=$choice ;;
+        case $entry in
+            '* '*|'  '*) entry=${entry#??} ;;
+            *) ;;
         esac
         # El sufijo es el último campo del menú; la señal puede ser numérica,
         # vacía o «--» cuando nmcli no tiene una medición.
         ssid=$(printf '%s\n' "$entry" | sed 's/  \[[^]]*%\]$//')
+        signal=$(printf '%s\n' "$entry" | sed -n 's/.*  \[\([^]]*\)%\]$/\1/p')
         [ -n "$ssid" ] || exit 0
-        sec=$(security_of "$ssid")
+        if [ -n "$bssid" ] && ! printf '%s\n' "$bssid" | \
+            grep -Eq '^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$'; then
+            notify "BSSID no válido"
+            exit 0
+        fi
+        # Si no hay BSSID, la señal distingue AP con el mismo SSID; si sigue
+        # habiendo ambigüedad, security_of devuelve UNKNOWN y pide contraseña.
+        if ! sec=$(security_of "$ssid" "$signal" "$bssid"); then
+            sec=UNKNOWN
+        fi
         # El terminador global evita que un SSID que empieza con «-» sea
-        # interpretado como una opción de nmcli.
-        # UNKNOWN no se trata como red abierta: se solicita contraseña.
+        # interpretado como una opción de nmcli. BSSID fija el AP seleccionado.
+        # UNKNOWN y cualquier valor distinto del vacío piden contraseña.
+        set -- device wifi connect "$ssid"
+        if [ -n "$bssid" ]; then
+            set -- "$@" bssid "$bssid"
+        fi
         case $sec in
-            ''|'--')
-                if nmcli_c -- device wifi connect "$ssid" 2>/dev/null; then
+            '')
+                if nmcli_c -- "$@" 2>/dev/null; then
                     notify "Conectado a $ssid"
                 else
                     notify "No se pudo conectar a $ssid"
@@ -129,11 +177,12 @@ case "$choice" in
                 ;;
             *)
                 pass=$(fuzzel --dmenu --password='*' --prompt-only='Contraseña › ' --cache=/dev/null 2>/dev/null) || exit 0
-                [ -n "$pass" ] || exit 0
-                if nmcli_c -- device wifi connect "$ssid" password "$pass" 2>/dev/null; then
+                [ -n "${pass:-}" ] || exit 0
+                if printf '%s\n' "$pass" | \
+                    nmcli_c --ask -- "$@" 2>/dev/null; then
                     notify "Conectado a $ssid"
                 else
-                    notify "No se pudo conectar a $ssid"
+                    notify "No se pudo conectar a $ssid; revisa la contraseña"
                 fi
                 unset pass
                 ;;

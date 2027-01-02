@@ -1,4 +1,5 @@
 import QtQuick 2.15
+import QtQml 2.15
 import SddmComponents 2.0
 
 Rectangle {
@@ -73,7 +74,7 @@ Rectangle {
 
         Text {
             width: parent.width
-            text: Qt.formatTime(root.now, "hh:mm")
+            text: root.now.toLocaleTimeString(Qt.locale("es_ES"), "hh:mm ap")
             color: "#d8dce8"
             font.family: "JetBrainsMono Nerd Font"
             font.pixelSize: Math.min(92, Math.max(48, parent.width * 0.16))
@@ -81,7 +82,7 @@ Rectangle {
         }
         Text {
             width: parent.width
-            text: Qt.formatDateTime(root.now, "dddd, dd MMMM yyyy")
+            text: root.now.toLocaleDateString(Qt.locale("es_ES"), "dddd, d 'de' MMMM 'de' yyyy")
             color: "#a6adc8"
             font.family: "JetBrainsMono Nerd Font"
             font.pixelSize: 18
@@ -103,7 +104,7 @@ Rectangle {
         }
         Text {
             width: parent.width
-            text: "Un escritorio oscuro,\nrápido y a tu medida."
+            text: "Un escritorio rápido y moderno"
             color: "#d8dce8"
             font.family: "JetBrainsMono Nerd Font"
             font.pixelSize: Math.min(24, Math.max(16, parent.width * 0.042))
@@ -150,7 +151,7 @@ Rectangle {
 
                 Text {
                     width: parent.width
-                    text: "BIENVENIDO"
+                    text: "Lycs shell"
                     color: "#8b7cf6"
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 13

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=lycs-shell · Bienvenida
+Comment=Muestra la guía opcional de lycs-shell
+# El shell expande $HOME después de que el launcher desempaque Exec.
+Exec=sh -c "exec \\$HOME/.config/mango/scripts/welcome.sh manual"
+TryExec=fuzzel
+Icon=utilities-terminal
+Terminal=false
+Categories=Utility;Settings;
+Keywords=lycs-shell;bienvenida;ayuda;Mango;Fuzzel;
+StartupNotify=true

@@ -98,6 +98,24 @@
     background-color: #181824;
     padding: 0px 7px;
 }
+#custom-session {
+    background-color: #8B7CF6;
+    color: #101018;
+    min-width: 34px;
+}
+#custom-session:hover {
+    background-color: #A696FF;
+    color: #101018;
+}
+#custom-bluetooth {
+    background-color: #39C6D6;
+    color: #101018;
+    min-width: 58px;
+}
+#custom-bluetooth:hover {
+    background-color: #65DDEB;
+    color: #101018;
+}
 
 menu {
     background-color: #181824;

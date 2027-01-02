@@ -13,13 +13,15 @@
     "modules-center": [],
     "modules-right": [
         "network",
+        "custom/bluetooth",
         "cpu",
         "memory",
         "pulseaudio",
         "backlight",
         "battery",
         "clock#time",
-        "tray"
+        "tray",
+        "custom/session"
     ],
 
     "workspaces": {
@@ -42,10 +44,12 @@
         "max-length": 80
     },
     "network": {
-        "format": "{icon} {ifname}",
-        "format-wifi": "{signal} {ssid}",
+        // Sólo iconos: nunca SSID, interfaz, velocidad ni porcentajes.
+        "format": "{icon}",
+        "format-wifi": "{icon}",
+        "format-ethernet": "{icon}",
         "format-disconnected": "{icon}",
-        "format-alt": "↓{down} ↑{up}",
+        "on-click": "bash \"$HOME/.config/mango/scripts/network-menu.sh\"",
         "interval": 5
     },
     "cpu": {
@@ -76,5 +80,17 @@
     "tray": {
         "icon-size": 18,
         "spacing": 8
+    },
+    "custom/session": {
+        "exec": "printf '⏻'",
+        "format": "{}",
+        "interval": 0,
+        "on-click": "bash \"$HOME/.config/mango/scripts/session-menu.sh\""
+    },
+    "custom/bluetooth": {
+        "exec": "bash \"$HOME/.config/mango/scripts/bluetooth-menu.sh\" --status",
+        "format": "{}",
+        "interval": 5,
+        "on-click": "bash \"$HOME/.config/mango/scripts/bluetooth-menu.sh\""
     }
 }
