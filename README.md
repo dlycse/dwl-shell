@@ -176,7 +176,8 @@ nmcli general status
 ```
 
 El instalador habilita `dbus.service` y `seatd.service` cuando están disponibles,
-y NetworkManager salvo que iwd o systemd-networkd ya estén activos. En un chroot
+omitiendo las unidades `alias` o enlazadas que `systemctl enable` rechaza, y
+NetworkManager salvo que iwd o systemd-networkd ya estén activos. En un chroot
 sin systemd activo no arranca servicios. Estos comandos son pasos de diagnóstico,
 no una prueba realizada en este sandbox.
 
