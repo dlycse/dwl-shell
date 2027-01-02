@@ -230,4 +230,8 @@ if [[ "$DRY_RUN" != 1 && "$BACKUP_COUNT" -gt 0 ]]; then
     info "Respaldo SDDM: $BACKUP_DIR (MANIFEST.txt incluido)"
 fi
 info "Prueba visual en Arch: sddm-greeter-qt6 --test-mode --theme $THEME_DST"
-info "No se habilitó ni reinició SDDM"
+if [[ "${SDDM_SERVICE_MANAGED_BY_INSTALLER:-0}" == 1 ]]; then
+    info "La activación de sddm.service será gestionada por install.sh"
+else
+    info "No se habilitó ni reinició SDDM"
+fi

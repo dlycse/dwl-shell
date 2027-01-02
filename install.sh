@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MangoWM + shell Obsidian para Arch Linux.
+# lycs-shell para Arch Linux con MangoWM/Mangobar.
 # No usa dwl, Electron, AGS, Eww, swww ni fondos animados.
 set -Eeuo pipefail
 
@@ -31,7 +31,7 @@ usage() {
     cat <<'EOF'
 Uso: ./install.sh [opciones]
 
-Instala MangoWM, Mangobar y la shell Obsidian en Arch Linux. Por defecto se
+Instala MangoWM, Mangobar y lycs-shell en Arch Linux. Por defecto se
 conservan las configuraciones existentes de ~/.config. --force-config las
 reemplaza después de crear un respaldo con MANIFEST.txt.
 
@@ -48,8 +48,10 @@ reemplaza después de crear un respaldo con MANIFEST.txt.
   --backup-root=DIRECTORIO  cambia ~/.config/mango-shell-backup
   -h, --help                muestra esta ayuda
 
-No se habilita ni reinicia SDDM. Después de una instalación real hay que probar
-Wayland, Mangobar/IPC, monitores, audio, red y QML en el equipo de destino.
+Al finalizar una instalación completa, se habilita e inicia sddm.service si se
+instala el tema SDDM. --no-sddm-theme y --config-only omiten esa activación.
+Después de una instalación real hay que probar Wayland, Mangobar/IPC, monitores,
+audio, red y QML en el equipo de destino.
 EOF
 }
 
@@ -167,8 +169,12 @@ for file in \
     config/mango/config.conf config/mango/bind.conf config/mango/monitors.conf \
     config/mango/mango.desktop config/mango/scripts/wallpaper.sh \
     config/mango/scripts/osd.sh config/mango/scripts/screenshot.sh \
+    config/mango/scripts/network-menu.sh config/mango/scripts/session-menu.sh \
+    config/mango/scripts/bluetooth-menu.sh \
+    config/mango/scripts/welcome.sh config/mango/scripts/monitors.sh \
     config/mangobar/config.jsonc config/mangobar/style.css \
-    config/fuzzel/fuzzel.ini config/mako/config config/kitty/kitty.conf \
+    config/fuzzel/fuzzel.ini config/fuzzel/lycs-shell-welcome.desktop \
+    config/mako/config config/kitty/kitty.conf \
     config/fish/config.fish config/fish/functions/fish_prompt.fish \
     config/fish/functions/fish_right_prompt.fish config/fish/functions/fish_greeting.fish \
     config/wob/wob.ini config/swayidle/config config/mango/wallpaper.png \
@@ -205,6 +211,12 @@ validate_source_files() {
     bash -n "$REPO_DIR/scripts/install-sddm-theme.sh" \
         || die "sintaxis Bash incorrecta: scripts/install-sddm-theme.sh"
     validate_jsonc_file "$REPO_DIR/config/mangobar/config.jsonc"
+    grep -Eq '^Name=lycs-shell · Bienvenida$' \
+        "$REPO_DIR/config/fuzzel/lycs-shell-welcome.desktop" \
+        || die "la entrada de bienvenida no tiene el nombre lycs-shell"
+    grep -Eq '^Exec=.*welcome\.sh manual' \
+        "$REPO_DIR/config/fuzzel/lycs-shell-welcome.desktop" \
+        || die "la entrada de Fuzzel no ejecuta welcome.sh manual"
     if [[ "$SDDM_THEME" == 1 ]]; then
         grep -Eq '^MainScript=Main\.qml$' \
             "$REPO_DIR/config/sddm/obsidian-mango/metadata.desktop" \
@@ -226,7 +238,7 @@ BASE_PACKAGES=(
     pango cairo cjson libxcb xcb-util-wm libglvnd mesa xorg-xwayland seatd wlroots0.20 scenefx
     kitty fish fuzzel mako swaybg waylock swayidle wob brightnessctl
     pipewire wireplumber pipewire-pulse libpulse
-    networkmanager libnotify dbus upower procps-ng
+    networkmanager bluez bluez-utils libnotify dbus upower procps-ng
     wl-clipboard grim slurp wlr-randr jq playerctl
     ttf-jetbrains-mono-nerd ttf-jetbrains-mono
     # Dependencias de compilación de Mangobar 0.2.3 (meson.build).
@@ -331,7 +343,7 @@ verify_commands() {
     local command
     # mmsg se instala junto con Mango y permite diagnosticar el IPC desde una
     # terminal; wlr-randr permite conocer los nombres de las salidas.
-    for command in mango mmsg kitty fish fuzzel mako swaybg waylock swayidle wob wpctl brightnessctl grim slurp wlr-randr playerctl pkill awk; do
+    for command in mango mmsg kitty fish fuzzel mako swaybg waylock swayidle wob wpctl brightnessctl grim slurp wlr-randr playerctl pkill awk nmcli jq bluetoothctl; do
         command -v "$command" >/dev/null 2>&1 \
             || die "falta el binario $command; revisa la instalación de paquetes"
     done
@@ -348,11 +360,20 @@ verify_commands() {
 }
 
 install_user_file() {
-    local src=$1 rel=$2 mode=$3 dst="$HOME/.config/$2"
+    local src=$1 rel=$2 mode=$3
+    local dst=${4:-"$HOME/.config/$2"}
+    local backup_label=${5:-"home/.config/$rel"}
     [[ -f "$src" ]] || die "falta el archivo de configuración: $src"
     if [[ -e "$dst" || -L "$dst" ]]; then
         if [[ -f "$dst" ]] && cmp -s -- "$src" "$dst"; then
-            info "Sin cambios: $dst"
+            # Un script copiado anteriormente podría perder su bit de
+            # ejecución. Reparamos sólo scripts; las configuraciones idénticas
+            # conservan sus permisos y nunca seguimos un symlink con chmod.
+            if [[ ! -L "$dst" && "$mode" == 755 ]]; then
+                run chmod "$mode" "$dst" \
+                    || die "no se pudo establecer el modo $mode en $dst"
+            fi
+            info "Sin cambios de contenido: $dst"
             return 0
         fi
         if [[ -d "$dst" && ! -L "$dst" ]]; then
@@ -362,7 +383,7 @@ install_user_file() {
             info "Conservo configuración existente (usa --force-config para reemplazarla): $dst"
             return 0
         fi
-        backup_path "$dst" "home/.config/$rel"
+        backup_path "$dst" "$backup_label"
     fi
     run mkdir -p "$(dirname "$dst")"
     run install -m"$mode" "$src" "$dst"
@@ -376,6 +397,11 @@ install_user_configs() {
         mango/scripts/wallpaper.sh:755
         mango/scripts/osd.sh:755
         mango/scripts/screenshot.sh:755
+        mango/scripts/network-menu.sh:755
+        mango/scripts/session-menu.sh:755
+        mango/scripts/bluetooth-menu.sh:755
+        mango/scripts/welcome.sh:755
+        mango/scripts/monitors.sh:755
         mangobar/config.jsonc:644
         mangobar/style.css:644
         fuzzel/fuzzel.ini:644
@@ -395,6 +421,14 @@ install_user_configs() {
         mode=${entry##*:}
         install_user_file "$REPO_DIR/config/$rel" "$rel" "$mode"
     done
+
+    # Fuzzel descubre la entrada como una aplicación de usuario, sin depender
+    # de que ~/.local/bin forme parte del PATH de la sesión gráfica.
+    install_user_file \
+        "$REPO_DIR/config/fuzzel/lycs-shell-welcome.desktop" \
+        fuzzel/lycs-shell-welcome.desktop 644 \
+        "$HOME/.local/share/applications/lycs-shell-welcome.desktop" \
+        home/.local/share/applications/lycs-shell-welcome.desktop
 }
 
 install_session() {
@@ -422,6 +456,7 @@ install_sddm_theme() {
     (( SDDM_THEME == 1 && CONFIG_ONLY == 0 )) || return 0
     info "Instalando el tema SDDM Obsidian local"
     DRY_RUN="$DRY_RUN" FORCE_CONFIG="$FORCE_CONFIG" \
+        SDDM_SERVICE_MANAGED_BY_INSTALLER=1 \
         bash "$REPO_DIR/scripts/install-sddm-theme.sh"
 }
 
@@ -443,6 +478,7 @@ enable_system_services() {
     (( CONFIG_ONLY == 0 )) || return 0
     if [[ "$DRY_RUN" == 1 ]]; then
         as_root systemctl enable dbus.service seatd.service NetworkManager.service
+        as_root systemctl enable --now bluetooth.service
         return 0
     fi
     [[ -d /run/systemd/system ]] || {
@@ -450,9 +486,14 @@ enable_system_services() {
         return 0
     }
     local unit
-    for unit in dbus.service seatd.service; do
+    for unit in dbus.service seatd.service bluetooth.service; do
         if systemctl cat "$unit" >/dev/null 2>&1; then
             enable_unit "$unit"
+            # El botón necesita el daemon de BlueZ disponible de inmediato;
+            # enable_unit conserva el tratamiento de alias y unidades enlazadas.
+            if [[ $unit == bluetooth.service ]]; then
+                as_root systemctl start bluetooth.service
+            fi
         else
             info "Unidad no disponible; se omite: $unit"
         fi
@@ -463,6 +504,24 @@ enable_system_services() {
     else
         as_root systemctl enable --now NetworkManager.service
     fi
+}
+
+activate_sddm_service() {
+    (( SDDM_THEME == 1 && CONFIG_ONLY == 0 )) || return 0
+    if [[ "$DRY_RUN" == 1 ]]; then
+        as_root systemctl enable --now sddm.service
+        return 0
+    fi
+    [[ -d /run/systemd/system ]] || {
+        info "systemd no está activo; no se puede activar sddm.service"
+        return 0
+    }
+    if ! systemctl cat sddm.service >/dev/null 2>&1; then
+        die "no se encontró sddm.service; instala SDDM o usa --no-sddm-theme"
+    fi
+    info "Activando sddm.service al finalizar la instalación"
+    as_root systemctl enable --now sddm.service
+    info "sddm.service habilitado e iniciado"
 }
 
 validate_configs() {
@@ -532,6 +591,7 @@ validate_configs
 install_session
 install_sddm_theme
 enable_system_services
+activate_sddm_service
 
 if [[ "$DRY_RUN" == 1 ]]; then
     info "Simulación completada; no se modificó ningún archivo"
@@ -550,7 +610,8 @@ Próximos pasos:
   2. Dentro de Mango, ejecuta wlr-randr para conocer tus salidas.
   3. Activa audio con:
        systemctl --user enable --now pipewire pipewire-pulse wireplumber
-  4. Selecciona Mango en el gestor de sesiones. SDDM no fue habilitado ni reiniciado.
+  4. Selecciona Mango en el gestor de sesiones. Con el tema SDDM, sddm.service
+     se habilita e inicia al finalizar una instalación completa.
   5. Comprueba la configuración y el IPC dentro de Mango con:
        mango -c ~/.config/mango/config.conf -p
        mmsg get layouts

@@ -1,11 +1,15 @@
 # lycs-shell
 
+**Versión: 0.11**
+
+*Esquema incremental: 0.1 → 0.11 → 0.12 → …; cada cambio suma 0.01.*
+
 > **Fase alfa:** puede contener errores. Haz una copia de seguridad y no la uses
 > como única configuración de un equipo real hasta validarla en ese equipo.
 
 Configuración ligera para **Arch Linux + MangoWM/Mangobar**, con una estética
 obsidiana oscura y acento violeta/turquesa. Usa **Kitty + Fish**, Fuzzel, Mako,
-swaybg, waylock/swayidle y wob. El tema **SDDM Obsidian Mango** es local y se
+swaybg, waylock y wob. El tema **SDDM Obsidian Mango** es local y se
 creó desde cero; no descarga ni instala el tema Elegant.
 
 **dwl queda descartado.** El nombre del repositorio se conserva por
@@ -17,17 +21,21 @@ no usa el IPC legacy de dwl.
 | Elemento | Función |
 |---|---|
 | MangoWM | Compositor Wayland y mosaico; configura ventanas, tags y salidas. |
-| Mangobar | Barra layer-shell con tags, ventana, red, CPU/RAM, audio, brillo, batería, reloj y bandeja. |
+| Mangobar | Barra layer-shell con tags, ventana, red, Bluetooth, CPU/RAM, audio, brillo, batería, reloj y bandeja. |
 | Kitty + Fish | Terminal y prompt, sin plugins ni servicios adicionales. |
-| Fuzzel / Mako | Lanzador y notificaciones. |
+| Fuzzel / Mako | Lanzador, menús de red/sesión y notificaciones. |
+| Menú lycs-shell | Botón superior derecho para sesión, energía, configuración y atajos. |
+| Bienvenida opcional | Guía al entrar, desactivable y reactivable desde Fuzzel. |
 | swaybg | Fondo estático para todas las salidas. |
-| waylock / swayidle | Bloqueo manual y automático; waylock usa el protocolo de bloqueo de sesión. |
+| waylock / swayidle | Bloqueo manual; waylock usa el protocolo de bloqueo de sesión. |
 | wob | OSD de volumen y brillo alimentado por `config/mango/scripts/osd.sh`. |
-| SDDM + Qt 6 | Tema greeter `obsidian-mango`, sin activar ni reiniciar SDDM automáticamente. |
+| SDDM + Qt 6 | Tema greeter `obsidian-mango`; se habilita e inicia `sddm.service` al finalizar una instalación completa. |
 
 La referencia estática se contrastó con Mango 0.19.23/0.19.24 y Mangobar 0.2.3.
 Si instalas Mango desde Arch, AUR o una versión existente, comprueba su versión
-real. La compilación desde fuente de Mangobar usa la etiqueta `0.2.3` y el commit
+real. Los menús usan `--mesg` y `colors.message`, disponibles en Fuzzel 1.14 o
+posterior; con una versión anterior actualiza Fuzzel. La compilación desde fuente
+de Mangobar usa la etiqueta `0.2.3` y el commit
 `b9dbdf0912987cf12cff8bf7a73bead394a4c945`.
 
 ## Instalación en Arch Linux
@@ -62,19 +70,23 @@ registra en `/usr/share/wayland-sessions/mango.desktop`; el tema se instala en
 `/usr/share/sddm/themes/obsidian-mango` y se selecciona con
 `Current=obsidian-mango` en `/etc/sddm.conf`.
 
-**No se habilita `sddm.service`, no se reinicia SDDM y no se cambia el gestor de
-pantalla actual.** Si ya usas otro gestor, puedes omitir la integración con
-`--no-sddm-theme`.
+**Al finalizar una instalación completa con el tema SDDM, se ejecuta
+`systemctl enable --now sddm.service`.** Esto habilita e inicia SDDM y puede
+cambiar el gestor de pantalla. `--config-only` y `--no-sddm-theme` omiten esa
+activación; usa esta última opción si no deseas integrarlo.
 
 ### Orden de instalación y validación
 
-1. Se comprueban los archivos de referencia, la sintaxis Bash y el JSONC.
+1. Se comprueban los archivos de referencia, la sintaxis Bash de los scripts de
+   Mango y el JSONC; también se comprueba la entrada de bienvenida de Fuzzel.
 2. Se instalan paquetes/compila Mangobar, salvo las opciones que lo omitan.
-3. Se copian las configuraciones de usuario, creando respaldos cuando corresponde.
+3. Se copian las configuraciones y scripts de usuario, creando respaldos cuando
+   corresponde. La entrada `lycs-shell-welcome.desktop` se instala en
+   `~/.local/share/applications`.
 4. Se validan la copia instalada: `mango -c … -p` (si Mango está disponible),
    JSONC con `scripts/validate-jsonc.py` y `fish -n` (si Fish está disponible).
 5. Sólo después se registra la sesión, se instala/selecciona SDDM y se habilitan
-   los servicios previstos.
+   los servicios previstos. Al final, se activa `sddm.service` si se instaló el tema.
 
 `mango -p` comprueba sintaxis y conflictos de configuración, pero **no inicia
 Wayland**, no prueba las salidas, no ejecuta `exec_once` y no demuestra que la
@@ -113,16 +125,25 @@ cp -a -- /ruta/dentro/del/respaldo "$HOME/.config/mango/config.conf"
 Para `/etc/sddm.conf`, `/usr/share/wayland-sessions/mango.desktop` o archivos de
 `/usr`, usa `sudo` y la ruta original exacta del manifiesto. No borres directorios
 enteros ni restaures un manifiesto de otra fecha sin revisar su contenido. Si
-cambiaste manualmente el gestor de pantalla, selecciona de nuevo el gestor
-anterior; el instalador no lo hace por ti.
+cambiaste manualmente el gestor de pantalla, revisa los respaldos y selecciona
+de nuevo el gestor anterior si deseas revertir la activación automática de SDDM.
 
 ## Multi-monitor
 
 El `config/mangobar/config.jsonc` entregado es un **objeto global fallback**: crea
 una barra para cada salida y no fija nombres como `DP-1` o `eDP-1`.
-`config/mango/monitors.conf` viene sin reglas activas, por lo que Mango coloca las
-salidas automáticamente. Esto evita coordenadas fijas con paneles de
-distintas resolutiones y escalas.
+`config/mango/monitors.conf` no contiene reglas activas. En su lugar,
+`config/mango/scripts/monitors.sh` se ejecuta al arrancar Mango y lee la salida
+real de `wlr-randr`: usa la pantalla bajo el cursor como base, activa las salidas
+con modos disponibles y vuelve a leer sus geometrías. Calcula posiciones `--pos`
+a partir de los modos, escalas y rotaciones reales; conserva la posición de la
+salida base y no deshabilita ninguna pantalla ni inventa nombres, resoluciones o
+coordenadas. `wlr-randr` no admite `--right-of`.
+
+Con una sola pantalla no cambia nada; si está apagada, intenta reactivarla. Con
+dos o más aplica una disposición extendida horizontal. Si `wlr-randr` no puede
+leer o aplicar la configuración, la función avisa y deja el escritorio usable.
+Puedes reaplicarla desde **Configurar sistema → Aplicar pantalla extendida**.
 
 Dentro de una sesión Mango puedes inspeccionar las salidas y el IPC:
 
@@ -136,6 +157,28 @@ Si necesitas reglas fijas, adapta los ejemplos comentados de `monitors.conf` con
 los nombres/make/model reales. Los perfiles de Mangobar son opcionales: la raíz
 del archivo debe ser un **array** de perfiles, no un objeto con perfiles añadidos
 “antes”. Consulta `config/mangobar/README.md`.
+
+## Menú de sesión, configuración y bienvenida
+
+El módulo `custom/session` de Mangobar añade el botón **⏻** al extremo superior
+derecho. Su clic abre un único menú Fuzzel con:
+
+- cerrar la sesión, apagar y reiniciar;
+- configuración de Mango, Mangobar, Kitty y Fuzzel;
+- edición de `bind.conf` y consulta de los atajos principales;
+- aplicación de la pantalla extendida, recarga de Mango y bloqueo;
+- apertura manual de la bienvenida.
+
+El editor se abre en Kitty con `$EDITOR`; si no está definido, se prueba `vi`,
+`vim` o `nano`. Apagar y reiniciar pueden pedir autorización al sistema mediante
+polkit; el menú informa si la acción no se puede completar.
+
+La bienvenida se ejecuta con `exec_once` al entrar en Mango y explica la shell,
+Kitty/Fish, Fuzzel, la red y los atajos. **Desactivar al entrar** guarda
+`~/.local/state/lycs-shell/welcome-disabled`; cerrar o cancelar no cambia esa
+preferencia. La entrada **lycs-shell · Bienvenida** se instala en
+`~/.local/share/applications`, por lo que puedes abrirla desde Fuzzel
+(`Super+Espacio`) y elegir **Activar al entrar** cuando quieras.
 
 ## Atajos de `config/mango/bind.conf`
 
@@ -163,6 +206,14 @@ del archivo debe ser un **array** de perfiles, no un objeto con perfiles añadid
 | Teclas de volumen/brillo | Cambiar el valor y mostrar wob |
 | Reproductor multimedia | play-pause/next/previous con playerctl, si está disponible |
 
+## Bloqueo y suspensión
+
+No se inicia `swayidle` al arrancar Mango y `config/swayidle/config` no contiene
+ningún `timeout` ni `before-sleep`. Por tanto, esta configuración no programa el
+bloqueo por inactividad ni el bloqueo antes de una suspensión. Se conservan el
+bloqueo manual con **Super+Shift+l**, la opción **Bloquear pantalla** del menú y
+los controles manuales de energía de SDDM/Mangobar.
+
 ## Audio, red y fondo
 
 PipeWire, WirePlumber y PulseAudio se instalan como dependencias. Si systemd del
@@ -177,9 +228,30 @@ nmcli general status
 
 El instalador habilita `dbus.service` y `seatd.service` cuando están disponibles,
 omitiendo las unidades `alias` o enlazadas que `systemctl enable` rechaza, y
-NetworkManager salvo que iwd o systemd-networkd ya estén activos. En un chroot
-sin systemd activo no arranca servicios. Estos comandos son pasos de diagnóstico,
-no una prueba realizada en este sandbox.
+NetworkManager salvo que iwd o systemd-networkd ya estén activos. También habilita
+e inicia `bluetooth.service` para que el daemon BlueZ esté disponible de inmediato.
+En un chroot sin systemd activo no arranca servicios. Estos comandos son pasos de
+diagnóstico, no una prueba realizada en este sandbox.
+
+El módulo `network` de Mangobar muestra **sólo `{icon}`** en todos sus formatos
+y no define `format-alt`: no muestra SSID, interfaz, velocidad ni porcentaje y el
+clic no activa un modo alternativo. Al presionarlo se
+abre `network-menu.sh`, que solicita una exploración fresca, lista las redes de
+NetworkManager y permite buscar o desconectar. Para una red protegida, Fuzzel
+oculta la contraseña y `nmcli --ask` la recibe por `stdin`; no se pasa como
+argumento. El selector usa `--with-nth=1` para ocultar el BSSID y, cuando
+NetworkManager lo proporciona, lo pasa a `nmcli` para conectar al AP elegido en
+lugar de otro con el mismo SSID. Después se activa la conexión y se intenta dejar
+`connection.autoconnect` habilitado para el perfil con el nombre habitual del
+SSID. NetworkManager debe estar activo y cualquier red corporativa con secretos
+adicionales puede requerir su editor interactivo.
+
+El botón Bluetooth junto a la red muestra ` ON`, ` OFF` o ` ?` según
+`bluetoothctl show`; su menú permite activar o desactivar el adaptador y abrir
+`bluetoothctl` en Kitty para emparejar o desconectar dispositivos. El instalador
+añade `bluez` y `bluez-utils` y habilita e inicia `bluetooth.service`; el estado
+`Powered` del adaptador se cambia desde el botón. Si el servicio está detenido o
+no hay controlador, el botón muestra `?` y el menú explica el problema.
 
 Coloca una imagen en `~/Pictures/wallpaper.png` o `wallpaper.jpg`, o exporta
 `MANGO_WALLPAPER=/ruta/imagen`. Si no hay imagen, swaybg usa el color `#101018`.
@@ -196,23 +268,33 @@ Para probar únicamente la carga QML en una sesión gráfica con SDDM instalado:
 sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/obsidian-mango
 ```
 
-Esta prueba directa **no ejercita la selección de metadatos del daemon**. Para
-validar `Current=obsidian-mango`, reinicia posteriormente en SDDM después de
-revisar los respaldos y comprueba los logs del greeter. No se ha probado QML real
-ni el arranque de SDDM en este sandbox.
+La fecha usa la locale `es_ES` y el reloj muestra formato de 12 horas. Esta prueba
+directa **no ejercita la selección de metadatos del daemon**. Tras la activación
+automática de `sddm.service` al finalizar una instalación completa, comprueba el
+greeter y sus logs para validar `Current=obsidian-mango`; no necesitas ejecutar
+`sddm` manualmente. No se ha probado QML real ni el arranque de SDDM en este sandbox.
 
 ## Validación realizada y pendientes
 
 Se han hecho comprobaciones estáticas y de sintaxis: `bash -n`, dry-runs del
 instalador, parseo JSONC positivo/negativo, contraste de claves y acciones con las
 fuentes de Mango/Mangobar, y pruebas de OSD/capturas con dobles de `wob`, `wpctl`,
-`brightnessctl`, `grim` y `slurp`.
+`brightnessctl`, `grim` y `slurp`. Las pruebas nuevas con dobles locales cubren
+red segura (contraseña por `stdin`, sin clave en argv), menú de energía/logout,
+edición de atajos, bienvenida desactivar/omitir/reactivar, dos salidas con
+`pantalla extendida` y Bluetooth (estado, cambio de energía, error simulado y
+Gestionar dispositivos). Una instalación `--config-only` en un `HOME` temporal también
+comprobó copias, permisos `755`, la entrada de Fuzzel y los respaldos de archivos
+previos en `.config` y `.local`. La entrada `.desktop` también se decodificó con
+`GKeyFile` y `g_shell_parse_argv`; el argv resultante se ejecutó con un `HOME`
+temporal y llegó a `welcome.sh manual`.
 
 **No se ha ejecutado una sesión Arch real.** Todavía faltan validar en el equipo
 de destino: compilación e instalación de paquetes, Wayland, Mango y Mangobar en
-ejecución, IPC y hotplug, salidas y escalas, audio, red, capturas reales, waylock,
-QML, selección y arranque de SDDM. No se declara funcionamiento en ejecución
-por las pruebas estáticas.
+ejecución, IPC y hotplug, salidas y escalas, audio, red real, menús de sesión y
+energía, bienvenida en Fuzzel, Bluetooth y sus dispositivos reales, capturas reales,
+waylock, QML, selección y arranque de SDDM. No se declara funcionamiento en ejecución
+por las pruebas estáticas o con dobles.
 
 ## Artefactos legacy
 

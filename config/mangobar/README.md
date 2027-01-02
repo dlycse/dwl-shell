@@ -6,8 +6,11 @@ fijar `DP-1`, `eDP-1` u otros nombres. El CSS se carga desde `style.css` o desde
 `$MANGOBAR_CSS`.
 
 Así se pueden combinar monitores de resolutiones, escalas y tamaños distintos.
-No hay scripts de coordenadas ni un proceso periódico propio: Mangobar se
-encarga del layer-shell, los módulos y las actualizaciones.
+Mangobar no fija coordenadas ni necesita un helper periódico para calcular la
+disposición: se encarga del layer-shell, los módulos y las actualizaciones. El
+helper opcional `config/mango/scripts/monitors.sh` sí calcula una disposición extendida al arrancar
+Mango usando las salidas reales de `wlr-randr`; no forma parte del fallback de la
+barra y no deshabilita pantallas.
 
 Las acciones de tags y layout usan `@ipc:dispatch …`. Mangobar envía esas
 comandas directamente a la instancia indicada por `MANGO_INSTANCE_SIGNATURE`, sin
@@ -18,6 +21,21 @@ La hoja `style.css` usa el subconjunto CSS implementado por Mangobar 0.2.3.
 `background: none` produce una capa transparente. Se omite `font-weight` para
 que Mangobar use su valor predeterminado `Regular` al construir la fuente con
 fcft, en lugar de pasar el alias ambiguo `normal`.
+
+## Módulos de lycs-shell
+
+`network` usa `{icon}` en todos sus formatos y su clic ejecuta
+`network-menu.sh`; no define `format-alt`, para que el clic no cambie a un modo
+alternativo. El módulo `custom/session` imprime el icono `⏻` una sola
+vez y su clic abre `session-menu.sh`. El módulo `custom/bluetooth` ejecuta
+`bluetooth-menu.sh --status` cada cinco segundos y muestra ` ON`, ` OFF` o
+` ?` (sin controlador disponible); su clic abre un menú para encender o
+apagar el adaptador y abrir `bluetoothctl` en Kitty para gestionar dispositivos.
+Ambas acciones usan `bash "$HOME/…"` para no depender del permiso de ejecución
+del archivo ni de un `PATH` personalizado. Las claves `exec`, `format`,
+`interval` y `on-click` se contrastaron con el parser de módulos personalizados
+de Mangobar 0.2.3. `{bluetooth}` y `icon-bluetooth` del módulo `pulseaudio` son
+sólo indicadores de salida de audio y no sustituyen este control.
 
 ## Perfiles opcionales
 
@@ -61,5 +79,6 @@ python3 scripts/validate-jsonc.py config/mangobar/config.jsonc
 
 La estructura JSONC, los módulos y las acciones se contrastaron estáticamente con
 Mangobar 0.2.3. La carga real de JSONC/CSS, IPC de Mango, hotplug y las barras en
-monitores reales todavía debe probarse en Arch. `wlr-randr` es una herramienta de
-diagnóstico, no un requisito para el fallback global.
+monitores reales todavía debe probarse en Arch. `wlr-randr` no es un requisito
+para crear el fallback global de la barra, pero sí lo requiere el helper de
+pantalla extendida para leer y reorganizar las salidas.

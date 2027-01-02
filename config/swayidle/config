@@ -1,4 +1,3 @@
-# Bloqueo automático y antes de suspender. waylock espera a que el bloqueo
-# esté activo gracias a -fork-on-lock; swayidle -w respeta ese orden.
-timeout 300 'waylock -fork-on-lock -init-color 0x101018 -input-color 0x8B7CF6 -input-alt-color 0x39C6D6 -fail-color 0xF07178'
-before-sleep 'waylock -fork-on-lock -init-color 0x101018 -input-color 0x8B7CF6 -input-alt-color 0x39C6D6 -fail-color 0xF07178'
+# Bloqueo y suspensión automáticos desactivados.
+# No se programan acciones automáticas; el bloqueo manual está disponible
+# con Super+Shift+l y en el menú de sesión.

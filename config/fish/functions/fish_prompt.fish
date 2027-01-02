@@ -5,7 +5,18 @@ function fish_prompt
     if test -z "$user"
         set user (id -un)
     end
-    set -l host (hostname -s)
+    # Fish ya expone $hostname; no dependemos de inetutils/hostname en Arch.
+    set -l host ''
+    if set -q hostname
+        set host $hostname
+    end
+    if test -z "$host"
+        set host (uname -n 2>/dev/null)
+    end
+    set host (string replace -r -- '\..*' '' "$host")
+    if test -z "$host"
+        set host unknown
+    end
     set -l path (prompt_pwd)
 
     printf '%s' (set_color 8b7cf6)
