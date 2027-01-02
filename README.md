@@ -1,6 +1,6 @@
 # lycs-shell
 
-**Versión: 0.11**
+**Versión: 0.12**
 
 > **Fase alfa:** puede contener errores. Haz una copia de seguridad y no la uses
 > como única configuración de un equipo real hasta validarla en ese equipo.
@@ -10,9 +10,8 @@ obsidiana oscura y acento violeta/turquesa. Usa **Kitty + Fish**, Fuzzel, Mako,
 swaybg, waylock y wob. El tema **SDDM Obsidian Mango** es local y se
 creó desde cero; no descarga ni instala el tema Elegant.
 
-**dwl queda descartado.** El nombre del repositorio se conserva por
-compatibilidad con su URL, pero `install.sh` no compila dwl, no instala Waybar y
-no usa el IPC legacy de dwl.
+**dwl queda descartado.** El proyecto se llama **lycs-shell**; `install.sh` no
+compila dwl, no instala Waybar y no usa el IPC legacy de dwl.
 
 ## Componentes
 
@@ -42,8 +41,8 @@ Ejecuta el instalador como usuario normal; él usa `sudo` para los archivos del
 sistema:
 
 ```bash
-git clone https://github.com/dlycse/dwl-shell.git
-cd dwl-shell
+git clone https://github.com/dlycse/lycs-shell.git
+cd lycs-shell
 ./install.sh --dry-run   # opcional: no modifica archivos ni instala paquetes
 ./install.sh
 ```
@@ -299,8 +298,9 @@ por las pruebas estáticas o con dobles.
 `config/dwl-shell/`, `config/waybar/`, `config/swaylock/`,
 `scripts/build-dwl-ipc.sh`, `scripts/dwl-ipc-fixups.pl` y `patches/` son artefactos
 legacy conservados en el árbol, **no borrados** y no utilizados por la instalación
-Mango actual. Sus licencias se explican en `THIRD_PARTY.md`; no son una
-recomendación de uso.
+Mango actual. El nombre `config/dwl-shell/` es histórico y no identifica el
+repositorio, que se llama `lycs-shell`. Sus licencias se explican en
+`THIRD_PARTY.md`; no son una recomendación de uso.
 
 ## Licencias
 
