@@ -1,4 +1,4 @@
-# Mango Obsidian shell
+# lycs-shell
 
 > **Fase alfa:** puede contener errores. Haz una copia de seguridad y no la uses
 > como única configuración de un equipo real hasta validarla en ese equipo.
