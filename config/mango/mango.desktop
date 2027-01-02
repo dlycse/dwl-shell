@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MangoWM Obsidian
+Comment=Sesión MangoWM con shell Obsidian
+Exec=mango
+TryExec=mango
+Icon=mango
+DesktopNames=mango;wlroots

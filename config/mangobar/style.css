@@ -1,0 +1,114 @@
+/* Mangobar · Obsidian. Subconjunto CSS documentado por Mangobar. */
+* {
+    font-family: "JetBrainsMono Nerd Font";
+    font-size: 13px;
+    /* Sin font-weight: Mangobar selecciona Regular por defecto. */
+    color: #D8DCE8;
+    background-color: #181824;
+    padding: 0px 9px;
+    margin: 4px 2px;
+    border-radius: 9px;
+}
+
+#bar {
+    background: none;
+    margin: 4px 8px;
+}
+
+#tags {
+    background-color: #181824;
+    color: #A6ADC8;
+}
+#tags.active {
+    background-color: #8B7CF6;
+    color: #101018;
+}
+#tags.occupied {
+    background-color: #292938;
+    color: #D8DCE8;
+}
+#tags.urgent {
+    background-color: #F07178;
+    color: #101018;
+}
+#tags.empty {
+    background-color: #181824;
+    color: #565568;
+}
+#tags:hover {
+    background-color: #3B3B52;
+    color: #FFFFFF;
+}
+
+#overview {
+    background-color: #8B7CF6;
+    color: #101018;
+}
+
+#layout {
+    min-width: 34px;
+    background-color: #39C6D6;
+    color: #101018;
+}
+#title {
+    background-color: #292938;
+    color: #D8DCE8;
+}
+#clock {
+    background-color: #F7C873;
+    color: #101018;
+}
+#cpu {
+    background-color: #292938;
+    color: #A6ADC8;
+}
+#mem {
+    background-color: #292938;
+    color: #A6ADC8;
+}
+#brightness {
+    background-color: #39C6D6;
+    color: #101018;
+}
+#volume {
+    background-color: #8B7CF6;
+    color: #101018;
+}
+#network {
+    background-color: #292938;
+    color: #D8DCE8;
+}
+#network.wifi {
+    background-color: #39C6D6;
+    color: #101018;
+}
+#network.ethernet {
+    background-color: #8B7CF6;
+    color: #101018;
+}
+#network.disconnected {
+    background-color: #F07178;
+    color: #101018;
+}
+#battery {
+    background-color: #292938;
+    color: #D8DCE8;
+}
+#tray {
+    background-color: #181824;
+    padding: 0px 7px;
+}
+
+menu {
+    background-color: #181824;
+    border-color: #8B7CF6;
+    border-radius: 10px;
+    font-size: 13px;
+}
+menuitem {
+    color: #D8DCE8;
+}
+menuitem:hover {
+    color: #101018;
+    background-color: #8B7CF6;
+}

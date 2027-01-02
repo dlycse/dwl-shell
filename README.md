@@ -1,171 +1,231 @@
-# dwl-shell
+# Mango Obsidian shell
 
-> **Fase alfa:** el proyecto está en desarrollo temprano y **puede tener errores**.
-> Pruébalo con copias de seguridad y evita usarlo como única configuración de un
-> equipo real hasta haberlo validado.
+> **Fase alfa:** puede contener errores. Haz una copia de seguridad y no la uses
+> como única configuración de un equipo real hasta validarla en ese equipo.
 
-Shell ligera para **dwl** con Waybar en tres islas, fuzzel, mako, swaybg y
-swaylock. Usa la paleta Catppuccin base `#1e1e2e`, texto `#cdd6f4` y acento
-`#cba6f7`; no incluye Quickshell, desenfoque, fondos animados ni bucles de
-scripts cada segundo.
+Configuración ligera para **Arch Linux + MangoWM/Mangobar**, con una estética
+obsidiana oscura y acento violeta/turquesa. Usa **Kitty + Fish**, Fuzzel, Mako,
+swaybg, waylock/swayidle y wob. El tema **SDDM Obsidian Mango** es local y se
+creó desde cero; no descarga ni instala el tema Elegant.
 
-`dlycse/dwl-instalador` sigue siendo la preconfiguración simple **dwl + dwlb**.
-Este repositorio no lo sustituye: ambos comparten rutas como `~/dwl` y
-`/usr/local/bin/dwl`, por lo que no conviene mezclar sus sesiones.
+**dwl queda descartado.** El nombre del repositorio se conserva por
+compatibilidad con su URL, pero `install.sh` no compila dwl, no instala Waybar y
+no usa el IPC legacy de dwl.
 
-## Componentes e interacciones
+## Componentes
 
-- **Waybar:** `dwl/tags` por IPC, reloj, volumen, red y batería.
-- **fuzzel:** lanzador y menú WiFi; **mako:** notificaciones.
-- **swaybg:** imagen estática; **swaylock:** bloqueo estático.
-- **Terminal:** `foot` (incluido entre las dependencias).
-
-| Elemento | Acción |
+| Elemento | Función |
 |---|---|
-| Tags `1`…`9` | Clic para cambiar de tag; el activo se resalta en `#cba6f7` |
-| Reloj | Clic abre `gsimplecal`; el tooltip muestra el calendario de Waybar |
-| Reloj, rueda | Cambia el mes del calendario del tooltip |
-| Reloj, clic derecho | Alterna mes/año mediante la acción interna `mode` de Waybar |
-| Volumen | Rueda: ±5 % nativo de Waybar; clic: silenciar |
-| Red | Solo un icono, sin SSID en la barra; clic abre el menú WiFi |
-| Batería | Nivel y estado de carga, sin scripts propios periódicos |
+| MangoWM | Compositor Wayland y mosaico; configura ventanas, tags y salidas. |
+| Mangobar | Barra layer-shell con tags, ventana, red, CPU/RAM, audio, brillo, batería, reloj y bandeja. |
+| Kitty + Fish | Terminal y prompt, sin plugins ni servicios adicionales. |
+| Fuzzel / Mako | Lanzador y notificaciones. |
+| swaybg | Fondo estático para todas las salidas. |
+| waylock / swayidle | Bloqueo manual y automático; waylock usa el protocolo de bloqueo de sesión. |
+| wob | OSD de volumen y brillo alimentado por `config/mango/scripts/osd.sh`. |
+| SDDM + Qt 6 | Tema greeter `obsidian-mango`, sin activar ni reiniciar SDDM automáticamente. |
 
-El reloj y la batería se actualizan con intervalos lentos de Waybar (60 s), no
-con procesos propios cada segundo. El menú WiFi solo se ejecuta al pulsar. Usa
-la salida terse escapada de nmcli y decodifica `:` y `\` antes de comparar o
-pasar el SSID; las llamadas a nmcli usan `LC_ALL=C`.
+La referencia estática se contrastó con Mango 0.19.23/0.19.24 y Mangobar 0.2.3.
+Si instalas Mango desde Arch, AUR o una versión existente, comprueba su versión
+real. La compilación desde fuente de Mangobar usa la etiqueta `0.2.3` y el commit
+`b9dbdf0912987cf12cff8bf7a73bead394a4c945`.
 
-## Instalación en Arch Linux x86_64 con systemd
+## Instalación en Arch Linux
+
+Ejecuta el instalador como usuario normal; él usa `sudo` para los archivos del
+sistema:
 
 ```bash
 git clone https://github.com/dlycse/dwl-shell.git
 cd dwl-shell
-./install.sh --dry-run   # opcional: muestra las acciones sin modificar nada
-./install.sh             # instala dependencias, compila dwl+IPC y configura la sesión
+./install.sh --dry-run   # opcional: no modifica archivos ni instala paquetes
+./install.sh
 ```
 
-Ejecuta `install.sh` como usuario normal; él utiliza `sudo` internamente.
-El instalador:
+Opciones principales:
 
-1. Instala las dependencias con `pacman -S --needed`, incluida `wlroots0.20`,
-   Waybar, fuzzel, mako, swaybg, swaylock, gsimplecal, NetworkManager, PipeWire,
-   `foot` y JetBrainsMono Nerd Font.
-2. Respalda las configuraciones y binarios existentes en
-   `~/.config/dwl-shell-backup-<fecha>/`, con `MANIFEST.txt`.
-3. Ejecuta `scripts/build-dwl-ipc.sh`, que compila en una **copia temporal** y
-   instala `/usr/local/bin/dwl`, su manual y `/usr/local/share/dwl/ipc`. El
-   marcador registra el commit y los hashes del parche, XML y binario.
-4. Usa `DWL_CONFIG` si se indica; si no, conserva `$DWL_DIR/config.h` (por
-   defecto `~/dwl/config.h`) cuando ya existe y crea ese archivo con la
-   configuración de referencia solo si falta.
-   La copia instalada en `~/.config/dwl-shell/config.h` es la misma que usa el
-   build, no una configuración de referencia distinta.
-5. Copia las configuraciones a `~/.config/` e instala
-   `/usr/local/bin/dwl-session`.
-6. Registra la sesión canónica en
-   `/usr/local/share/wayland-sessions/dwl.desktop`. Si existe una copia antigua
-   en `/usr/share/wayland-sessions/dwl.desktop`, se respalda y se retira para
-   evitar dos entradas `dwl` con contenido distinto.
-7. Habilita `dbus.service` y `NetworkManager.service`; si systemd ya está
-   activo, también los arranca. Desde un chroot solo deja la habilitación para
-   el próximo arranque. Si alguna unidad no se puede habilitar, el instalador
-   termina con error en lugar de ocultar el fallo.
+```text
+--dry-run                 simula las acciones, sin requerir Arch ni un helper AUR
+--config-only             instala sólo archivos en ~/.config; no toca paquetes ni sistema
+--no-deps                 no instala paquetes; comprueba los binarios existentes
+--no-sddm-theme           omite SDDM y sus dependencias/tema
+--force-config            reemplaza configuraciones existentes, primero con respaldo
+--mango-package=arch|aur  mangowm de Arch (defecto) o mangowm-git de AUR
+--mangobar-package=auto|aur|source|existing
+--aur-helper=COMANDO      yay, paru, pikaur u otro helper compatible
+--backup-root=DIRECTORIO  cambia la raíz de los respaldos de usuario/sistema
+```
 
-Opciones: `--skip-dwl-build` (requiere el marcador IPC verificado de este
-instalador), `--no-session` (no copia ni registra los archivos de sesión),
-`--no-deps` y `--dry-run`. **No se acepta un
-dwl compilado sin IPC como fallback**: si el parche, los fixups o la compilación
-fallan, la instalación se detiene.
+Por defecto se **conservan** los archivos existentes de `~/.config`. Con
+`--force-config` se reemplazan después de copiarlos a un respaldo. La sesión se
+registra en `/usr/share/wayland-sessions/mango.desktop`; el tema se instala en
+`/usr/share/sddm/themes/obsidian-mango` y se selecciona con
+`Current=obsidian-mango` en `/etc/sddm.conf`.
 
-Después de instalar, coloca una imagen en `~/Pictures/wallpaper.jpg` o exporta
-`DWL_SHELL_WALLPAPER`, y elige **dwl** en el gestor de sesión. Para otro layout
-de teclado, exporta `XKB_DEFAULT_LAYOUT` (por ejemplo, `latam`).
+**No se habilita `sddm.service`, no se reinicia SDDM y no se cambia el gestor de
+pantalla actual.** Si ya usas otro gestor, puedes omitir la integración con
+`--no-sddm-theme`.
 
-## dwl y el parche IPC
+### Orden de instalación y validación
 
-Las anclas son:
+1. Se comprueban los archivos de referencia, la sintaxis Bash y el JSONC.
+2. Se instalan paquetes/compila Mangobar, salvo las opciones que lo omitan.
+3. Se copian las configuraciones de usuario, creando respaldos cuando corresponde.
+4. Se validan la copia instalada: `mango -c … -p` (si Mango está disponible),
+   JSONC con `scripts/validate-jsonc.py` y `fish -n` (si Fish está disponible).
+5. Sólo después se registra la sesión, se instala/selecciona SDDM y se habilitan
+   los servicios previstos.
 
-- dwl commit `01db8aea354fe38dea5d4db82285d7dd51b99385`, verificado en
-  `djpohly/dwl` (árbol `8c492ba21ab04782754ff0d88b4e7a6066bf01c6`).
-- wlroots `0.20`.
-- Parche `patches/dwl-ipc.patch`, SHA-256
-  `9d553e3956cd35960ec31d1375fc256ab7bee605d1912d491716c9830a783ca6`.
-- XML IPC resultante, SHA-256
-  `b5a8c6cd3a532dbf60fbdee8598cccd3ee3e7caa544fff3fb9cca9b9276d5295`.
+`mango -p` comprueba sintaxis y conflictos de configuración, pero **no inicia
+Wayland**, no prueba las salidas, no ejecuta `exec_once` y no demuestra que la
+sesión funcione. La validación JSONC admite comentarios y comas finales sin
+borrar contenido dentro de cadenas.
 
-El parche se aplica con `-F0`. Para este commit produce dos hunks rechazados en
-`dwl.c` (prototipos e implementación IPC); `scripts/dwl-ipc-fixups.pl` los
-reconstruye en los puntos correctos y comprueba el resultado. Los fixups
-actualizan las llamadas a `focusclient` a la firma con `LayerSurface`, eliminan
-el global IPC duplicado y hacen que `set_client_tags` reorganice el monitor que
-recibió la solicitud. **El XML se conserva byte a byte, incluido
-`focused_geometry`**; no se recorta ni se sustituye por un fallback.
+## Respaldos y recuperación
 
-`patches/dwl-source.sha256` cubre los 21 archivos del árbol fijado para verificar
-copias locales sin `.git`. Si `$DWL_DIR` (por defecto `~/dwl`) no existe, el
-instalador obtiene el commit de `https://github.com/djpohly/dwl.git`; si ya
-existe un repositorio, exporta exactamente ese commit. El SHA y el árbol se
-verifican antes de compilar.
+Los respaldos principales se guardan en:
 
-Para recompilar después de editar la configuración:
+```text
+~/.config/mango-shell-backup/AAAA-MM-DD-HHMMSS-PID/MANIFEST.txt
+```
+
+El tema SDDM tiene un respaldo independiente en
+`~/.config/mango-shell-sddm-backup/AAAA-MM-DD-HHMMSS-PID/`. Cada manifiesto
+contiene la ruta original y la ruta de la copia, separadas por una tabulación.
+`--backup-root` y `MANGO_BACKUP_ROOT` cambian la raíz principal;
+`MANGO_SDDM_BACKUP_ROOT` cambia la de SDDM.
+
+Para revisar qué se copió:
 
 ```bash
-# Edita ~/dwl/config.h (creado por install.sh) y luego:
-./scripts/build-dwl-ipc.sh
+backup=~/.config/mango-shell-backup/AAAA-MM-DD-HHMMSS-PID
+cat "$backup/MANIFEST.txt"
+# Para SDDM, consulta el manifiesto de mango-shell-sddm-backup correspondiente.
 ```
 
-El script usa `DWL_DIR` (por defecto `~/dwl`) y su `config.h` si existe; si no,
-usa `config/dwl-shell/config.h`. También puedes indicar otra copia con
-`DWL_CONFIG=/ruta/config.h`; las rutas relativas del parche y de la configuración
-se resuelven antes de entrar en el árbol temporal. No pisa la configuración del
-usuario ni instala un `dwl.desktop` nuevo durante una recompilación.
+Restaura cada entrada sólo después de comprobar su tipo y destino. Por ejemplo,
+para un archivo de usuario:
 
-## Atajos de `config/dwl-shell/config.h`
+```bash
+cp -a -- /ruta/dentro/del/respaldo "$HOME/.config/mango/config.conf"
+```
+
+Para `/etc/sddm.conf`, `/usr/share/wayland-sessions/mango.desktop` o archivos de
+`/usr`, usa `sudo` y la ruta original exacta del manifiesto. No borres directorios
+enteros ni restaures un manifiesto de otra fecha sin revisar su contenido. Si
+cambiaste manualmente el gestor de pantalla, selecciona de nuevo el gestor
+anterior; el instalador no lo hace por ti.
+
+## Multi-monitor
+
+El `config/mangobar/config.jsonc` entregado es un **objeto global fallback**: crea
+una barra para cada salida y no fija nombres como `DP-1` o `eDP-1`.
+`config/mango/monitors.conf` viene sin reglas activas, por lo que Mango coloca las
+salidas automáticamente. Esto evita coordenadas fijas con paneles de
+distintas resolutiones y escalas.
+
+Dentro de una sesión Mango puedes inspeccionar las salidas y el IPC:
+
+```bash
+wlr-randr
+mmsg get layouts
+mmsg watch all-monitors    # Ctrl+C para terminar
+```
+
+Si necesitas reglas fijas, adapta los ejemplos comentados de `monitors.conf` con
+los nombres/make/model reales. Los perfiles de Mangobar son opcionales: la raíz
+del archivo debe ser un **array** de perfiles, no un objeto con perfiles añadidos
+“antes”. Consulta `config/mangobar/README.md`.
+
+## Atajos de `config/mango/bind.conf`
 
 | Atajo | Acción |
 |---|---|
-| `Super` + `D` | fuzzel |
-| `Super` + `Enter` | Terminal `foot` |
-| `Super` + `Q` | Cerrar ventana |
-| `Super` + `F` | Pantalla completa / restaurar |
-| `Super` + `W` | Ocultar / mostrar Waybar |
-| `Super` + `Shift` + `L` | Bloquear con swaylock |
-| `Super` + `Shift` + `E` | Cerrar sesión |
-| `Super` + `1`…`9` | Ir al tag |
-| `Super` + `Space` | Mosaico / monocle |
-| `Super` + rueda | Subir / bajar volumen |
+| Super + r | Recargar la configuración de Mango |
+| Super/Alt + Enter | Abrir Kitty |
+| Super/Alt + Espacio | Abrir Fuzzel |
+| Super + q | Cerrar la ventana activa |
+| Super + m | Salir de Mango (cierra la sesión) |
+| Super + f | Pantalla completa/restaurar |
+| Super + v | Flotante/mosaico |
+| Super + a | Maximizar en la salida |
+| Super + i / Super + Shift + I | Minimizar / restaurarse |
+| Alt + flechas | Cambiar el foco en dirección |
+| Super + Shift + flechas | Mover la ventana en dirección |
+| Super + Tab / Alt + Tab | Overview de workspaces / overcircle |
+| Super + n | Cambiar layout |
+| Ctrl + 1…9 | Ver tag 1…9 |
+| Alt + 1…9 | Enviar la ventana al tag 1…9 |
+| Alt + Shift + flechas | Cambiar de salida |
+| Super + Alt + flechas | Enviar la ventana a otra salida |
+| Super + Shift + l | Bloquear con waylock |
+| Imprimir / Shift + Imprimir | Captura completa / región con grim+slurp |
+| Teclas de volumen/brillo | Cambiar el valor y mostrar wob |
+| Reproductor multimedia | play-pause/next/previous con playerctl, si está disponible |
 
-## Validación
+## Audio, red y fondo
 
-Las comprobaciones ya realizadas incluyen `sh -n`/`dash -n`, `perl -c`, el parseo
-de JSONC y XML, la verificación del objeto y del árbol del commit en GitHub, y el
-contraste del parche con una copia pública idéntica. Una copia temporal limpia
-aplicó el parche, ejecutó los fixups y conservó el XML con `focused_geometry`.
-El bloque IPC también pasó una comprobación de sintaxis y tipos con la cabecera
-generada y tipos Wayland simulados. El build aislado comprueba además los archivos
-generados y el macro `ZDWL_IPC_OUTPUT_V2_FOCUSED_GEOMETRY_SINCE_VERSION=2`.
-El instalador se probó aisladamente con
-`--dry-run`, instalación, `--skip-dwl-build`, respaldo del marcador y rechazo de
-un binario alterado; WiFi, autostart y sesión se probaron con dobles que
-registraron sus argumentos y entorno. Las pruebas WiFi incluyen SSID con `:` y
-`\`, guion inicial, red desconocida y desconexión; el build aislado también
-aceptó rutas relativas de `DWL_CONFIG` y `DWL_IPC_PATCH`.
+PipeWire, WirePlumber y PulseAudio se instalan como dependencias. Si systemd del
+usuario está disponible, puedes activarlos con:
 
-**No se ha completado una compilación real de dwl ni una sesión Wayland con
-Waybar en este sandbox**: faltan `wayland-scanner`, las cabeceras de
-Wayland/wlroots y las herramientas de build. La compilación, la negociación IPC
-y WiFi/sesión reales deben probarse en Arch Linux con las dependencias
-instaladas; no se declara funcionamiento runtime hasta hacerlo.
+```bash
+systemctl --user enable --now pipewire pipewire-pulse wireplumber
+wpctl status
+brightnessctl -l
+nmcli general status
+```
 
-La fuente de Waybar consultada enlaza el módulo `dwl/tags` con la versión 1 del
-manager IPC. Esto no es un fallback sin IPC, pero ese módulo no consume los
-eventos exclusivos de v2, incluido `focused_geometry`. El XML y el envío v2 se
-conservan para clientes que negocian v2; la recepción de `focused_geometry` por
-Waybar no se da por validada y no se recorta el evento para ocultarlo.
+El instalador habilita `dbus.service` y `seatd.service` cuando están disponibles,
+y NetworkManager salvo que iwd o systemd-networkd ya estén activos. En un chroot
+sin systemd activo no arranca servicios. Estos comandos son pasos de diagnóstico,
+no una prueba realizada en este sandbox.
 
-## Licencia
+Coloca una imagen en `~/Pictures/wallpaper.png` o `wallpaper.jpg`, o exporta
+`MANGO_WALLPAPER=/ruta/imagen`. Si no hay imagen, swaybg usa el color `#101018`.
 
-MIT para las configuraciones y scripts propios. `patches/dwl-ipc.patch` es una
-modificación de dwl bajo **GPL-3.0 o posterior**; se conserva el texto en
-`patches/LICENSE.dwl`. El código fuente de dwl se descarga al compilar y no se
-incluye en este repositorio.
+## SDDM Obsidian Mango
+
+El tema incluye `Main.qml`, `metadata.desktop`, `theme.conf` y `background.svg`.
+Declara `QtVersion=6` y `Theme-API=2.0`; requiere SDDM con Qt 6 y los paquetes
+`qt6-base`, `qt6-declarative` y `qt6-svg`.
+
+Para probar únicamente la carga QML en una sesión gráfica con SDDM instalado:
+
+```bash
+sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/obsidian-mango
+```
+
+Esta prueba directa **no ejercita la selección de metadatos del daemon**. Para
+validar `Current=obsidian-mango`, reinicia posteriormente en SDDM después de
+revisar los respaldos y comprueba los logs del greeter. No se ha probado QML real
+ni el arranque de SDDM en este sandbox.
+
+## Validación realizada y pendientes
+
+Se han hecho comprobaciones estáticas y de sintaxis: `bash -n`, dry-runs del
+instalador, parseo JSONC positivo/negativo, contraste de claves y acciones con las
+fuentes de Mango/Mangobar, y pruebas de OSD/capturas con dobles de `wob`, `wpctl`,
+`brightnessctl`, `grim` y `slurp`.
+
+**No se ha ejecutado una sesión Arch real.** Todavía faltan validar en el equipo
+de destino: compilación e instalación de paquetes, Wayland, Mango y Mangobar en
+ejecución, IPC y hotplug, salidas y escalas, audio, red, capturas reales, waylock,
+QML, selección y arranque de SDDM. No se declara funcionamiento en ejecución
+por las pruebas estáticas.
+
+## Artefactos legacy
+
+`config/dwl-shell/`, `config/waybar/`, `config/swaylock/`,
+`scripts/build-dwl-ipc.sh`, `scripts/dwl-ipc-fixups.pl` y `patches/` son artefactos
+legacy conservados en el árbol, **no borrados** y no utilizados por la instalación
+Mango actual. Sus licencias se explican en `THIRD_PARTY.md`; no son una
+recomendación de uso.
+
+## Licencias
+
+Los archivos propios de esta configuración y el tema SDDM local se distribuyen
+bajo MIT. Las dependencias externas conservan sus propias licencias; Mango incluye GPL-3.0
+o posterior en su fuente. En Mangobar 0.2.3, `LICENSE` contiene GPLv3 y
+`flake.nix` declara MIT: la discrepancia upstream se documenta sin inventar una
+resolución. Consulta `THIRD_PARTY.md` y `licenses/` para las atribuciones y los
+archivos legacy.

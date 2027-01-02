@@ -1,9 +1,9 @@
-# Mako: notificaciones dirigidas por D-Bus, sin animaciones
+# Mako · notificaciones Obsidian, sin animaciones pesadas
 font=JetBrainsMono Nerd Font 11
-background-color=#1e1e2ef2
-text-color=#cdd6f4ff
+background-color=#181824f2
+text-color=#d8dce8ff
 border-size=1
-border-color=#cba6f766
+border-color=#8b7cf688
 border-radius=14
 padding=12
 margin=12
@@ -13,5 +13,5 @@ layer=top
 anchor=top-right
 
 [urgency=critical]
-border-color=#f38ba8ff
+border-color=#f07178ff
 default-timeout=0

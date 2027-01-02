@@ -21,9 +21,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Nota de licencias de terceros: las configuraciones y scripts propios de este
-repositorio se distribuyen bajo MIT. El archivo patches/dwl-ipc.patch es una
-modificación de dwl y se distribuye bajo GPL-3.0 o posterior; se conserva el
-texto de la licencia de dwl en patches/LICENSE.dwl. El código fuente de dwl se
-descarga y compila en el equipo del usuario y no se incluye en este repositorio.
-Cualquier código adicional de dwl que se incorpore debe conservar la licencia
-GPL-3.0 o posterior correspondiente.
+repositorio, incluido el tema SDDM Obsidian Mango creado desde cero, se
+distribuyen bajo MIT. dwl queda descartado para la instalación actual; los
+artefactos legacy de dwl se conservan sin borrados y patches/dwl-ipc.patch se
+distribuye bajo GPL-3.0 o posterior, con el texto en patches/LICENSE.dwl. El
+código fuente de dwl no se descarga ni compila mediante install.sh.
+
+Los archivos licenses/elegant-archlinux-*.txt son atribución histórica del tema
+Elegant legacy y no pertenecen al tema actual. Mango, Mangobar, SDDM y las demás
+dependencias conservan sus propias licencias; consulta THIRD_PARTY.md.
