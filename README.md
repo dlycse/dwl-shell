@@ -1,6 +1,6 @@
 # lycs-shell
 
-**Versión: 0.12**
+**Versión: 0.13**
 
 > **Fase alfa:** puede contener errores. Haz una copia de seguridad y no la uses
 > como única configuración de un equipo real hasta validarla en ese equipo.
